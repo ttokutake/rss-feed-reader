@@ -244,9 +244,62 @@ test("keeps the last complete head through failures, empty lists and partial res
   attempt++;
   await page.reload();
   await expect(page.getByText(/取得できなかった配信元/)).toBeVisible();
-  await expect(page.getByText(label)).toHaveCount(0);
+  await expectBoundary(page, "A");
   expect(await saved(page)).toBe("A");
   attempt++;
+  await page.getByRole("button", { name: "再試行" }).click();
+  await expectBoundary(page, "A");
+  await expect.poll(() => saved(page)).toBe("X");
+});
+
+test("aligns a partial list on page two without advancing the saved head", async ({
+  page,
+}) => {
+  let partial = false;
+  await page.route("**/api/feed", (route) => {
+    if (route.request().postDataJSON().feed === savedFeeds[0].url)
+      return route.fulfill(partial ? { status: 502 } : { json: ordered([]) });
+    const ids = partial
+      ? [...Array.from({ length: 21 }, (_, i) => String(i)), "A", "older"]
+      : ["A", "older"];
+    return route.fulfill({ json: ordered(ids.map(headline)) });
+  });
+  await page.goto("/");
+  await expect.poll(() => saved(page)).toBe("A");
+  partial = true;
+  await page.reload();
+  await expectBoundary(page, "A");
+  await expectBottom(page);
+  expect(await saved(page)).toBe("A");
+  await page.locator('[data-article="A"] button').click();
+  await expect(page.getByText("記事の本文")).toBeVisible();
+  await page.goBack();
+  await expectBottom(page);
+  await expectBoundary(page, "A");
+  expect(await saved(page)).toBe("A");
+});
+
+test("waits for the missing feed instead of marking a substitute on retry", async ({
+  page,
+}) => {
+  await page.addInitScript((k) => localStorage.setItem(k, "A"), key);
+  let offline = true;
+  await page.route("**/api/feed", (route) => {
+    const missing = route.request().postDataJSON().feed === savedFeeds[0].url;
+    if (missing && offline) return route.fulfill({ status: 502 });
+    const items = ordered([headline("X"), headline("A"), headline("older")]);
+    return route.fulfill({
+      json: {
+        ...items,
+        items: items.items.filter((item) => (item.id === "A") === missing),
+      },
+    });
+  });
+  await page.goto("/");
+  await expect(page.getByText("見出し older")).toBeVisible();
+  await expect(page.getByText(label)).toHaveCount(0);
+  expect(await saved(page)).toBe("A");
+  offline = false;
   await page.getByRole("button", { name: "再試行" }).click();
   await expectBoundary(page, "A");
   expect(await saved(page)).toBe("X");
