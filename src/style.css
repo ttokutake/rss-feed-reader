@@ -1,6 +1,11 @@
 :root {
+  --accent: #b4232a;
+  --tint: #fbe8e6;
+  --muted: #655e5b;
+  --line: #dedbd7;
+  --error: #884008;
   font-family: system-ui, sans-serif;
-  color: #191d24;
+  color: #272424;
   background: #f7f7f5;
 }
 body {
@@ -17,7 +22,7 @@ h2 {
 }
 button {
   min-height: 2.75rem;
-  border: 1px solid #a0a4ab;
+  border: 1px solid #908985;
   border-radius: 0.4rem;
   padding: 0.35rem 0.7rem;
   background: white;
@@ -25,9 +30,14 @@ button {
   font: inherit;
   cursor: pointer;
 }
+a {
+  color: var(--accent);
+}
 button:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
 a:focus-visible {
-  outline: 3px solid #3766b6;
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
 .language {
@@ -38,7 +48,7 @@ a:focus-visible {
   gap: 0.5rem;
   padding-inline: max(0px, env(safe-area-inset-left) - 1.25rem)
     max(0px, env(safe-area-inset-right) - 1.25rem);
-  color: #49505d;
+  color: #534e4b;
   font-size: 0.875rem;
 }
 article .language {
@@ -49,10 +59,10 @@ article .language {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
-  border: 1px solid #d9dbe0;
+  border: 1px solid var(--line);
   border-radius: 0.65rem;
   background: white;
-  color: #254f91;
+  color: var(--accent);
   position: relative;
 }
 .language label svg {
@@ -70,10 +80,6 @@ article .language {
   border-radius: inherit;
   font: inherit;
   cursor: pointer;
-}
-.language select:focus-visible {
-  outline: 3px solid #3766b6;
-  outline-offset: 3px;
 }
 .language-control {
   position: relative;
@@ -97,8 +103,8 @@ article .language {
   justify-content: center;
   gap: 0.4rem;
   border-radius: 0.6rem;
-  background: #eef4ff;
-  color: #254f91;
+  background: var(--tint);
+  color: var(--accent);
   font-size: 0.75rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -121,7 +127,7 @@ article .language {
 }
 .headlines li {
   padding: 0.75rem 0;
-  border-bottom: 1px solid #d9dbe0;
+  border-bottom: 1px solid var(--line);
 }
 .headlines button {
   display: flex;
@@ -138,7 +144,7 @@ article .language {
 }
 .metadata {
   font-size: 0.85rem;
-  color: #49505d;
+  color: #534e4b;
   margin: 0.35rem 0;
 }
 .metadata time {
@@ -205,12 +211,12 @@ footer {
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  color: #254f91;
+  color: var(--accent);
   font-size: 0.875rem;
   font-weight: 700;
   margin-bottom: 0.75rem;
   padding: 0.5rem;
-  background: #e1ecff;
+  background: var(--tint);
   border-radius: 0.4rem;
 }
 .list-boundary::before,
@@ -230,7 +236,7 @@ footer {
   font-size: 1.1rem;
 }
 .empty p {
-  color: #586270;
+  color: var(--muted);
   font-size: 0.925rem;
   text-wrap: balance;
 }
@@ -238,7 +244,7 @@ footer {
   flex: none;
   border: 0;
   background: transparent;
-  color: #254f91;
+  color: var(--accent);
   font-weight: 600;
 }
 .empty a,
@@ -248,18 +254,18 @@ footer {
   min-height: 44px;
   padding: 0 1rem;
   border-radius: 0.6rem;
-  background: #254f91;
+  background: var(--accent);
   color: white;
   text-decoration: none;
 }
 
 .news-notice {
-  color: #49505d;
+  color: #534e4b;
   font-size: 0.875rem;
   line-height: 1.5;
 }
 .news-notice strong {
-  color: #343b46;
+  color: #332f2d;
   font-weight: 600;
 }
 .news-detail {
@@ -283,10 +289,6 @@ footer {
   margin-top: 1rem;
   font-size: 1rem;
 }
-.news-retry[aria-disabled="true"] {
-  opacity: 0.55;
-  cursor: default;
-}
 .news-retry:hover:not([aria-disabled="true"]) {
   text-decoration: underline;
 }
@@ -296,7 +298,7 @@ footer {
   gap: 0.5rem;
   margin-top: 0.7rem;
   padding: 0.35rem 0.25rem 0.35rem 0.8rem;
-  background: #edf0f4;
+  background: #eeeae6;
   border-radius: 0.65rem;
 }
 .news-notice > div {
@@ -324,7 +326,7 @@ footer {
 .reader-header {
   flex-wrap: wrap;
   justify-content: space-between;
-  border-bottom: 1px solid #d9dbe0;
+  border-bottom: 1px solid var(--line);
 }
 .reader-header nav {
   gap: 1rem;
@@ -333,14 +335,14 @@ footer {
   display: flex;
   min-height: 44px;
   align-items: center;
-  color: #586270;
+  color: var(--muted);
   font-size: 0.925rem;
   font-weight: 600;
   text-decoration: none;
   border-bottom: 3px solid transparent;
 }
 .reader-header nav a[aria-current] {
-  color: #254f91;
+  color: var(--accent);
   border-bottom-color: currentColor;
 }
 .reader-header .language {
@@ -357,7 +359,7 @@ footer {
   gap: 0.5rem;
   margin: 1rem 0 1.5rem;
   padding: 0.75rem;
-  border: 1px solid #d9dbe0;
+  border: 1px solid var(--line);
   background: white;
   border-radius: 0.85rem;
 }
@@ -369,7 +371,7 @@ footer {
 .feeds textarea {
   resize: vertical;
   box-sizing: border-box;
-  border: 1px solid #a0a4ab;
+  border: 1px solid #908985;
   border-radius: 0.6rem;
   min-height: 46px;
   padding: 0.65rem;
@@ -379,28 +381,36 @@ footer {
 }
 .feeds button {
   flex-shrink: 0;
-  color: #254f91;
-  border: 1px solid #d9dbe0;
+  color: inherit;
+  border: 1px solid var(--line);
   border-radius: 0.6rem;
   font-size: 0.9rem;
 }
 .feeds form button {
   width: 100%;
-  background: #254f91;
+  background: var(--accent);
   color: white;
   min-width: 4.5rem;
 }
 .headlines button:hover {
   text-decoration: underline;
 }
+.news-retry[aria-disabled="true"],
 .feeds button:disabled,
 .feeds button[aria-disabled="true"] {
-  opacity: 0.55;
+  color: var(--muted);
   cursor: default;
+}
+.empty .news-retry[aria-disabled="true"],
+.feeds form button[aria-disabled="true"] {
+  background: #e8e5e2;
+}
+.feeds textarea::placeholder {
+  color: var(--muted);
 }
 .feeds small,
 .feeds h2 span {
-  color: #586270;
+  color: var(--muted);
   font-size: 0.83rem;
   line-height: 1.55;
 }
@@ -416,14 +426,14 @@ footer {
 .feeds li {
   padding: 0.95rem 0;
   justify-content: space-between;
-  border-top: 1px solid #d9dbe0;
+  border-top: 1px solid var(--line);
 }
 .feeds li > div {
   min-width: 0;
 }
 .feeds .failed,
 #feed-errors {
-  color: #a33127;
+  color: var(--error);
 }
 #feed-errors:not(:empty) {
   margin-top: 0.65rem;
@@ -432,7 +442,7 @@ footer {
   line-height: 1.6;
 }
 .feeds textarea[aria-invalid] {
-  border-color: #a33127;
+  border-color: var(--error);
 }
 .feed-toast {
   position: fixed;
@@ -448,8 +458,8 @@ footer {
   border-radius: 0.65rem;
   font-size: 0.875rem;
   color: white;
-  background: #263449;
-  box-shadow: 0 3px 12px #22304425;
+  background: #332f2d;
+  box-shadow: 0 3px 12px #30292525;
 }
 .feeds dialog {
   box-sizing: border-box;
@@ -459,13 +469,13 @@ footer {
   border-radius: 1rem;
   padding: 1.25rem;
   color: inherit;
-  box-shadow: 0 12px 48px #19202c33;
+  box-shadow: 0 12px 48px #30292533;
 }
 html:has(.feeds dialog:modal) {
   overflow: hidden;
 }
 .feeds dialog::backdrop {
-  background: #121b2b66;
+  background: #241e1b66;
 }
 .feeds dialog h2 {
   margin: 0;
@@ -484,7 +494,7 @@ html:has(.feeds dialog:modal) {
   flex: 1;
 }
 .feeds .remove {
-  background: #ac3027;
+  background: #781c33;
   color: white;
   border-color: transparent;
 }
@@ -533,7 +543,7 @@ html:has(.feeds dialog:modal) {
       max(6px, env(safe-area-inset-bottom))
       max(0.75rem, env(safe-area-inset-left));
     background: white;
-    border-top: 1px solid #d9dbe0;
+    border-top: 1px solid var(--line);
   }
   .reader-header nav a {
     justify-content: center;
@@ -544,6 +554,6 @@ html:has(.feeds dialog:modal) {
     border-radius: 0.65rem;
   }
   .reader-header nav a[aria-current] {
-    background: #e4efff;
+    background: var(--tint);
   }
 }
