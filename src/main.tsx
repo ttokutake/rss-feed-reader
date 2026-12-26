@@ -351,7 +351,7 @@ function NewsView({
   translate,
 }: {
   alignment?: Alignment;
-  previous: string | null | undefined;
+  previous: string | null;
   onHead?: (id: string) => void;
   after?: string;
   open: (item: Headline) => void;
@@ -364,11 +364,7 @@ function NewsView({
     () => (retry: boolean) => reader.load(after, retry),
     [reader, after],
   );
-  const news = useNews(
-    `${reader.key}|${after ?? ""}`,
-    !after && previous === undefined,
-    load,
-  );
+  const news = useNews(`${reader.key}|${after ?? ""}`, Boolean(onHead), load);
   useEffect(() => {
     if (after) return;
     if (news.status === "error") onFailures(feeds.map((f) => f.url));
@@ -377,13 +373,13 @@ function NewsView({
   }, [after, onFailures, news.status, news.value, feeds]);
   const next = news.value?.nextCursor;
   const items = news.value?.items;
-  const complete =
-    news.status === "ready" && news.value && isComplete(news.value);
-  const head = complete && items?.[0]?.id;
+  const head = news.status === "ready" ? items?.[0]?.id : undefined;
+  const save =
+    head && news.value && isComplete(news.value) ? onHead : undefined;
   useLayoutEffect(() => {
-    if (head && onHead && previous === undefined) onHead(head);
-  }, [head, onHead, previous]);
-  const boundary = complete && previous ? previous : null;
+    if (head && save) save(head);
+  }, [head, save]);
+  const boundary = head && (after || head !== previous) ? previous : null;
   const found = boundary && items?.some((item) => item.id === boundary);
   const card = useRef<HTMLLIElement>(null);
   const stop = alignment?.stop;
@@ -391,16 +387,16 @@ function NewsView({
   useLayoutEffect(() => {
     if (!stop || news.status === "loading" || news.status === "updating")
       return;
-    if (!head || previous === null) {
+    if (save) return;
+    if (!head || !boundary) {
       stop();
       return;
     }
-    if (previous === undefined) return;
     if (found && card.current) {
       card.current.scrollIntoView({ block: "end", behavior: "instant" });
       stop();
     } else if (!canContinue) stop();
-  }, [stop, news.status, head, previous, canContinue, found]);
+  }, [stop, news.status, head, save, boundary, canContinue, found]);
 
   return (
     <>
@@ -453,25 +449,34 @@ function historyArticle(): Headline | undefined {
   return history.state?.rssFeedArticle ?? history.state?.basketballArticle;
 }
 
+const headKey = "rss-feed-reader:list-head";
+function readHead() {
+  try {
+    return (
+      localStorage.getItem(headKey) ??
+      localStorage.getItem("basketball-news:list-head")
+    );
+  } catch {
+    return null;
+  }
+}
+
 function App() {
   const alignment = useInitialAlignment();
   const [feeds, setFeeds] = useState(subscriptions);
   const [failed, setFailed] = useState<string[]>([]);
   const [manage, setManage] = useState(() => location.hash === "#feeds");
   const reader = useMemo(() => createReader(feeds), [feeds]);
-  // undefined until the first complete, non-empty list in this document.
-  const [previous, setPrevious] = useState<string | null>();
+  // Partial lists can restore the boundary, but only a complete list advances it.
+  const [previous, setPrevious] = useState(readHead);
+  const [headSaved, setHeadSaved] = useState(false);
   function rememberHead(id: string) {
-    const key = "rss-feed-reader:list-head";
     try {
-      const saved =
-        localStorage.getItem(key) ??
-        localStorage.getItem("basketball-news:list-head");
-      localStorage.setItem(key, id);
-      setPrevious(saved === id ? null : saved);
+      localStorage.setItem(headKey, id);
     } catch {
       setPrevious(null);
     }
+    setHeadSaved(true);
   }
   const canTranslate = useTranslationAvailable();
   const [showOriginal, setShowOriginal] = useState(false);
@@ -529,7 +534,8 @@ function App() {
             onChange={(next) => {
               alignment?.stop();
               setFeeds(next);
-              setPrevious(undefined);
+              setPrevious(readHead());
+              setHeadSaved(false);
               setFailed((current) =>
                 current.filter((url) => next.some((f) => f.url === url)),
               );
@@ -547,7 +553,7 @@ function App() {
           >
             <NewsView
               key={reader.key}
-              onHead={rememberHead}
+              onHead={headSaved ? undefined : rememberHead}
               alignment={alignment}
               previous={previous}
               open={openArticle}
