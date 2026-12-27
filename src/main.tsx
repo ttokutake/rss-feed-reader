@@ -39,6 +39,21 @@ function useNews(
   >("loading");
   const [attempt, setAttempt] = useState(0);
 
+  // A retry from below can remove the first page's notice above the viewport.
+  const headlines = useRef<HTMLUListElement>(null);
+  const retryTop = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    const top = retryTop.current;
+    if (
+      value?.items.length &&
+      top !== undefined &&
+      top < 0 &&
+      headlines.current
+    )
+      window.scrollBy(0, headlines.current.getBoundingClientRect().top - top);
+    retryTop.current = undefined;
+  }, [value]);
+
   const refresh = useRef(refreshOnMount);
   useEffect(() => {
     let active = true;
@@ -48,6 +63,8 @@ function useNews(
       () => load(attempt > 0),
       (data, state) => {
         if (active) {
+          if (attempt > 0 && state === "updated")
+            retryTop.current = headlines.current?.getBoundingClientRect().top;
           setValue(data);
           setStatus(state === "stale" ? "updating" : "ready");
         }
@@ -64,6 +81,7 @@ function useNews(
   }, [key, attempt, load, snapshotId]);
 
   return {
+    headlines,
     value,
     status,
     retrying: attempt > 0 && (status === "loading" || status === "updating"),
@@ -74,16 +92,21 @@ function useNews(
   };
 }
 
+type ListRequest = Pick<ReturnType<typeof useNews>, "retry" | "retrying">;
+
 function RequestStatus({
   news,
+  list,
   feeds,
   first,
 }: {
   news: ReturnType<typeof useNews>;
+  list: ListRequest;
   feeds: Subscription[];
   first: boolean;
 }) {
-  const { status, value, retry, retrying } = news;
+  const { status, value } = news;
+  const retrying = list.retrying && (first || status === "error");
   const empty = first && !value?.items.length;
   const failed = first && status === "ready" ? value?.unavailable : undefined;
   if (status === "ready" && !failed?.length)
@@ -98,7 +121,7 @@ function RequestStatus({
     detail = failed
       .map((url) => feeds.find((feed) => feed.url === url)?.title || url)
       .join("、");
-  } else if (status === "error") {
+  } else if (status === "error" && !retrying) {
     if (empty) {
       message = "記事を取得できませんでした";
       detail = "しばらくしてからもう一度お試しください。";
@@ -129,7 +152,7 @@ function RequestStatus({
           type="button"
           className="news-retry"
           aria-disabled={retrying}
-          onClick={retrying ? undefined : retry}
+          onClick={retrying ? undefined : list.retry}
         >
           再試行
         </button>
@@ -294,6 +317,7 @@ function useInitialAlignment() {
 }
 
 function NextNewsPage({
+  list,
   alignment,
   previous,
   after,
@@ -303,6 +327,7 @@ function NextNewsPage({
 }: {
   alignment?: Alignment;
   previous: string | null;
+  list: ListRequest;
   after: string;
   snapshotId?: string;
   open: (item: Headline) => void;
@@ -331,6 +356,7 @@ function NextNewsPage({
   }, []);
   return load ? (
     <NewsView
+      list={list}
       alignment={alignment}
       previous={previous}
       snapshotId={snapshotId}
@@ -350,6 +376,7 @@ const ReaderContext = createContext<{
 } | null>(null);
 
 function NewsView({
+  list,
   alignment,
   previous,
   onHead,
@@ -360,6 +387,7 @@ function NewsView({
 }: {
   alignment?: Alignment;
   previous: string | null;
+  list?: ListRequest;
   onHead?: (id: string) => void;
   after?: string;
   snapshotId?: string;
@@ -370,8 +398,8 @@ function NewsView({
   if (!context) throw new Error("Missing reader");
   const { reader, onFailures, feeds } = context;
   const load = useMemo(
-    () => (retry: boolean) => reader.load(after, retry),
-    [reader, after],
+    () => (retry: boolean) => reader.load(after, retry, snapshotId),
+    [reader, after, snapshotId],
   );
   const news = useNews(
     `${reader.key}|${after ?? ""}`,
@@ -414,8 +442,13 @@ function NewsView({
 
   return (
     <>
-      <RequestStatus news={news} feeds={feeds} first={!after} />
-      <ul className="headlines">
+      <RequestStatus
+        news={news}
+        list={list ?? news}
+        feeds={feeds}
+        first={!after}
+      />
+      <ul ref={news.headlines} className="headlines">
         {items?.map((item) => (
           <li
             key={item.id}
@@ -443,13 +476,13 @@ function NewsView({
       </ul>
       {next && (
         <NextNewsPage
+          list={list ?? news}
           alignment={
             alignment && canContinue && head && boundary && !found
               ? { remaining: alignment.remaining - 1, stop: alignment.stop }
               : undefined
           }
           previous={found ? null : boundary}
-          key={next}
           snapshotId={news.value?.snapshotId}
           after={next}
           open={open}

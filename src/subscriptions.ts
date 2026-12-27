@@ -107,13 +107,17 @@ export function createReader(feeds: Subscription[]) {
   let snapshot: Promise<News & { snapshotId: string }> | undefined;
   return {
     key: JSON.stringify(urls),
-    async load(after?: string, retry = false) {
-      if (!after || !snapshot || retry)
+    async load(after?: string, retry = false, parentId?: string) {
+      // Only the first page can start a refresh, including retries from below.
+      if (!after)
         snapshot = combined(feeds, retry).then((news) => ({
           ...news,
           snapshotId: crypto.randomUUID(),
         }));
-      const { items, unavailable, snapshotId } = await snapshot;
+      const current = await snapshot;
+      if (!current || (after && current.snapshotId !== parentId))
+        throw new Error("Matching list unavailable");
+      const { items, unavailable, snapshotId } = current;
       return { ...pageNews(items, unavailable, after), snapshotId };
     },
   };

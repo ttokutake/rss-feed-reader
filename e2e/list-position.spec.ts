@@ -389,3 +389,58 @@ test("paginates the current refresh even when the cursor is unchanged", async ({
   await expect(page.getByText("前回の記事を表示しています")).toBeVisible();
   await checkPages("recovered");
 });
+
+test("retrying an uncached continuation refreshes the entire list", async ({
+  page,
+}) => {
+  const ids = Array.from({ length: 25 }, (_, i) => String(i));
+  const corrected = [...ids.slice(0, 19), ...ids.slice(20), "19"];
+  let phase = "initial";
+  let requests = 0;
+  await page.route("**/api/feed", (route) => {
+    requests++;
+    if (phase === "offline") return route.fulfill({ status: 502 });
+    const second = route.request().postDataJSON().feed === savedFeeds[1].url;
+    const { items } = ordered(ids.map(headline));
+    // The former last item of page one now sorts after all the others.
+    if (phase === "recovered") items[19].publishedAt = "2026-12-08T00:00:00Z";
+    return route.fulfill({
+      json: { items: second ? items.slice(24) : items.slice(0, 24) },
+    });
+  });
+  const cards = page.locator("[data-article]");
+  await page.goto("/");
+  await expect.poll(() => saved(page)).toBe("0");
+  await expect(cards).toHaveCount(20);
+  phase = "offline";
+  await page.reload();
+  await expect(page.getByText("前回の記事を表示しています")).toBeVisible();
+  await page.mouse.wheel(0, 10000);
+  const retry = page
+    .locator(".news-notice")
+    .filter({ hasText: "続きを取得できませんでした" })
+    .getByRole("button", { name: "再試行" });
+  await retry.scrollIntoViewIfNeeded();
+  expect(requests).toBe(4);
+  const top = () =>
+    page
+      .locator('[data-article="17"]')
+      .evaluate((el) => el.getBoundingClientRect().top);
+  const before = await top();
+  phase = "recovered";
+  await retry.click();
+  const titles = corrected.map((id) => headline(id).title);
+  await expect(cards.locator("button")).toHaveText(titles);
+  await expect(page.locator(".news-notice")).toHaveCount(0);
+  expect(Math.abs((await top()) - before)).toBeLessThan(1);
+  expect(requests).toBe(6);
+  expect(await saved(page)).toBe("0");
+
+  // Both saved pages must belong to the recovered list.
+  phase = "offline";
+  await page.reload();
+  await expect(page.getByText("前回の記事を表示しています")).toBeVisible();
+  await page.mouse.wheel(0, 10000);
+  await expect(cards.locator("button")).toHaveText(titles);
+  expect(requests).toBe(8);
+});
