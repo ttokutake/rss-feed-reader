@@ -104,13 +104,17 @@ async function combined(feeds: Subscription[], retry: boolean): Promise<News> {
 
 export function createReader(feeds: Subscription[]) {
   const urls = feeds.map((f) => f.url).sort();
-  let snapshot: Promise<News> | undefined;
+  let snapshot: Promise<News & { snapshotId: string }> | undefined;
   return {
     key: JSON.stringify(urls),
     async load(after?: string, retry = false) {
-      if (!after || !snapshot || retry) snapshot = combined(feeds, retry);
-      const { items, unavailable } = await snapshot;
-      return pageNews(items, unavailable, after);
+      if (!after || !snapshot || retry)
+        snapshot = combined(feeds, retry).then((news) => ({
+          ...news,
+          snapshotId: crypto.randomUUID(),
+        }));
+      const { items, unavailable, snapshotId } = await snapshot;
+      return { ...pageNews(items, unavailable, after), snapshotId };
     },
   };
 }

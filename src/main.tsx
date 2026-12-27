@@ -25,12 +25,15 @@ import {
 } from "./translation";
 import "./style.css";
 
+type ReaderPage = News & { snapshotId?: string };
+
 function useNews(
   key: string,
   refreshOnMount: boolean,
-  load: (retry: boolean) => Promise<News>,
+  load: (retry: boolean) => Promise<ReaderPage>,
+  snapshotId?: string,
 ) {
-  const [value, setValue] = useState<News>();
+  const [value, setValue] = useState<ReaderPage>();
   const [status, setStatus] = useState<
     "loading" | "updating" | "ready" | "error"
   >("loading");
@@ -39,7 +42,7 @@ function useNews(
   const refresh = useRef(refreshOnMount);
   useEffect(() => {
     let active = true;
-    loadCached<News>(
+    loadCached<ReaderPage>(
       key,
       NEWS_TTL,
       () => load(attempt > 0),
@@ -51,13 +54,14 @@ function useNews(
       },
       isComplete,
       refresh.current || attempt > 0,
+      snapshotId,
     ).catch(() => {
       if (active) setStatus("error");
     });
     return () => {
       active = false;
     };
-  }, [key, attempt, load]);
+  }, [key, attempt, load, snapshotId]);
 
   return {
     value,
@@ -293,12 +297,14 @@ function NextNewsPage({
   alignment,
   previous,
   after,
+  snapshotId,
   open,
   translate,
 }: {
   alignment?: Alignment;
   previous: string | null;
   after: string;
+  snapshotId?: string;
   open: (item: Headline) => void;
   translate: boolean;
 }) {
@@ -327,6 +333,7 @@ function NextNewsPage({
     <NewsView
       alignment={alignment}
       previous={previous}
+      snapshotId={snapshotId}
       after={after}
       open={open}
       translate={translate}
@@ -347,6 +354,7 @@ function NewsView({
   previous,
   onHead,
   after,
+  snapshotId,
   open,
   translate,
 }: {
@@ -354,6 +362,7 @@ function NewsView({
   previous: string | null;
   onHead?: (id: string) => void;
   after?: string;
+  snapshotId?: string;
   open: (item: Headline) => void;
   translate: boolean;
 }) {
@@ -364,7 +373,12 @@ function NewsView({
     () => (retry: boolean) => reader.load(after, retry),
     [reader, after],
   );
-  const news = useNews(`${reader.key}|${after ?? ""}`, Boolean(onHead), load);
+  const news = useNews(
+    `${reader.key}|${after ?? ""}`,
+    Boolean(onHead),
+    load,
+    snapshotId,
+  );
   useEffect(() => {
     if (after) return;
     if (news.status === "error") onFailures(feeds.map((f) => f.url));
@@ -436,6 +450,7 @@ function NewsView({
           }
           previous={found ? null : boundary}
           key={next}
+          snapshotId={news.value?.snapshotId}
           after={next}
           open={open}
           translate={translate}

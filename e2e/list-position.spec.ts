@@ -336,3 +336,56 @@ test("shows subscribed headlines even when saving the list head fails", async ({
   await expect(page.getByText("見出し new")).toBeVisible();
   await expect(page.getByText(label)).toHaveCount(0);
 });
+
+test("paginates the current refresh even when the cursor is unchanged", async ({
+  page,
+}) => {
+  let phase = "initial";
+  let direct = 0;
+  let relay = 0;
+  page.on("request", (request) => {
+    if (savedFeeds.some((feed) => request.url() === feed.url)) direct++;
+  });
+  const first = Array.from({ length: 24 }, (_, i) => headline(String(i)));
+  await page.route("**/api/feed", (route) => {
+    relay++;
+    const second = route.request().postDataJSON().feed === savedFeeds[1].url;
+    if (phase === "offline" || (second && phase === "partial"))
+      return route.fulfill({ status: 502 });
+    const { items } = ordered([...first, headline(phase)]);
+    return route.fulfill({
+      json: { items: second ? items.slice(24) : items.slice(0, 24) },
+    });
+  });
+
+  async function checkPages(last?: string) {
+    expect([direct, relay]).toEqual([2, 2]);
+    direct = relay = 0;
+    const cards = page.locator("[data-article]");
+    await page.mouse.wheel(0, 10000);
+    const expected = last ? [...first, headline(last)] : first;
+    await expect(cards.locator("button")).toHaveText(
+      expected.map((item) => item.title),
+    );
+    await cards.last().scrollIntoViewIfNeeded();
+    await expect(cards.last()).toBeInViewport();
+    expect([direct, relay]).toEqual([0, 0]);
+    expect(await saved(page)).toBe("0");
+  }
+
+  await page.goto("/");
+  await expect.poll(() => saved(page)).toBe("0");
+  await checkPages("initial");
+  phase = "partial";
+  await page.reload();
+  await expect(page.getByText("取得できなかった配信元")).toBeVisible();
+  await checkPages();
+  phase = "recovered";
+  await page.getByRole("button", { name: "再試行" }).click();
+  await expect(page.locator(".news-notice")).toHaveCount(0);
+  await checkPages("recovered");
+  phase = "offline";
+  await page.reload();
+  await expect(page.getByText("前回の記事を表示しています")).toBeVisible();
+  await checkPages("recovered");
+});

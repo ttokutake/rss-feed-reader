@@ -1,4 +1,4 @@
-type Entry<T> = { savedAt: number; value: T };
+type Entry<T> = { savedAt: number; value: T; scope?: string };
 type Listener<T> = (value: T, state: "cached" | "updated" | "stale") => void;
 const prefix = "rss-feed-reader:v9:";
 const pending = new Map<string, Promise<unknown>>();
@@ -20,14 +20,18 @@ export async function loadCached<T>(
   publish: Listener<T>,
   canCache: (value: T) => boolean = () => true,
   forceRefresh = false,
+  scope?: string,
 ): Promise<void> {
-  const cached = read<T>(key);
+  // Keep one storage slot per key, but never reuse another snapshot's page.
+  const entry = read<T>(key);
+  const cached = entry?.scope === scope ? entry : undefined;
   const age = cached ? Date.now() - cached.savedAt : Infinity;
   const fresh = !forceRefresh && age >= 0 && age < ttl;
   if (cached) publish(cached.value, fresh ? "cached" : "stale");
   if (fresh) return;
 
-  let request = pending.get(key) as Promise<T> | undefined;
+  const requestKey = JSON.stringify([key, scope]);
+  let request = pending.get(requestKey) as Promise<T> | undefined;
   if (!request) {
     request = Promise.resolve()
       .then(fetchValue)
@@ -36,7 +40,7 @@ export async function loadCached<T>(
           try {
             sessionStorage.setItem(
               prefix + key,
-              JSON.stringify({ savedAt: Date.now(), value }),
+              JSON.stringify({ savedAt: Date.now(), value, scope }),
             );
           } catch {
             // A full or disabled storage must not prevent reading.
@@ -44,8 +48,8 @@ export async function loadCached<T>(
         }
         return value;
       })
-      .finally(() => pending.delete(key));
-    pending.set(key, request);
+      .finally(() => pending.delete(requestKey));
+    pending.set(requestKey, request);
   }
 
   publish(await request, "updated");
