@@ -7,6 +7,7 @@ import {
   feedUrl,
   readFeed,
 } from "./feed";
+import { clearLastList } from "./last-list";
 import { NEWS_TTL, type News } from "./news";
 
 export type Subscription = { url: string; title: string };
@@ -104,19 +105,28 @@ async function combined(feeds: Subscription[], retry: boolean): Promise<News> {
 
 export function createReader(feeds: Subscription[]) {
   const urls = feeds.map((f) => f.url).sort();
-  let snapshot: Promise<News> | undefined;
+  let snapshot: Promise<News & { snapshotId: string }> | undefined;
   return {
     key: JSON.stringify(urls),
-    async load(after?: string, retry = false) {
-      if (!after || !snapshot || retry) snapshot = combined(feeds, retry);
-      const { items, unavailable } = await snapshot;
-      return pageNews(items, unavailable, after);
+    async load(after?: string, retry = false, parentId?: string) {
+      // Only the first page can start a refresh, including retries from below.
+      if (!after)
+        snapshot = combined(feeds, retry).then((news) => ({
+          ...news,
+          snapshotId: crypto.randomUUID(),
+        }));
+      const current = await snapshot;
+      if (!current || (after && current.snapshotId !== parentId))
+        throw new Error("Matching list unavailable");
+      const { items, unavailable, snapshotId } = current;
+      return { ...pageNews(items, unavailable, after), snapshotId };
     },
   };
 }
 
 export function saveSubscriptions(feeds: Subscription[]) {
   localStorage.setItem(storageKey, JSON.stringify(feeds));
+  clearLastList();
   for (const url of recent.keys())
     if (!feeds.some((f) => f.url === url)) recent.delete(url);
 }

@@ -336,3 +336,213 @@ test("shows subscribed headlines even when saving the list head fails", async ({
   await expect(page.getByText("見出し new")).toBeVisible();
   await expect(page.getByText(label)).toHaveCount(0);
 });
+
+test("paginates the current refresh even when the cursor is unchanged", async ({
+  page,
+}) => {
+  let phase = "initial";
+  let direct = 0;
+  let relay = 0;
+  page.on("request", (request) => {
+    if (savedFeeds.some((feed) => request.url() === feed.url)) direct++;
+  });
+  const first = Array.from({ length: 24 }, (_, i) => headline(String(i)));
+  await page.route("**/api/feed", (route) => {
+    relay++;
+    const second = route.request().postDataJSON().feed === savedFeeds[1].url;
+    if (phase === "offline" || (second && phase === "partial"))
+      return route.fulfill({ status: 502 });
+    const { items } = ordered([...first, headline(phase)]);
+    return route.fulfill({
+      json: { items: second ? items.slice(24) : items.slice(0, 24) },
+    });
+  });
+
+  async function checkPages(last?: string) {
+    expect([direct, relay]).toEqual([2, 2]);
+    direct = relay = 0;
+    const cards = page.locator("[data-article]");
+    await page.mouse.wheel(0, 10000);
+    const expected = last ? [...first, headline(last)] : first;
+    await expect(cards.locator("button")).toHaveText(
+      expected.map((item) => item.title),
+    );
+    await cards.last().scrollIntoViewIfNeeded();
+    await expect(cards.last()).toBeInViewport();
+    expect([direct, relay]).toEqual([0, 0]);
+    expect(await saved(page)).toBe("0");
+  }
+
+  await page.goto("/");
+  await expect.poll(() => saved(page)).toBe("0");
+  await checkPages("initial");
+  phase = "partial";
+  await page.reload();
+  await expect(page.getByText("取得できなかった配信元")).toBeVisible();
+  await checkPages();
+  phase = "recovered";
+  await page.getByRole("button", { name: "再試行" }).click();
+  await expect(page.locator(".news-notice")).toHaveCount(0);
+  await checkPages("recovered");
+  phase = "offline";
+  await page.reload();
+  await expect(page.getByText("前回の記事を表示しています")).toBeVisible();
+  await checkPages("recovered");
+});
+
+test("retrying an uncached continuation refreshes the entire list", async ({
+  page,
+}) => {
+  const ids = Array.from({ length: 25 }, (_, i) => String(i));
+  const corrected = [...ids.slice(0, 19), ...ids.slice(20), "19"];
+  let phase = "initial";
+  let requests = 0;
+  await page.route("**/api/feed", (route) => {
+    requests++;
+    if (phase === "offline") return route.fulfill({ status: 502 });
+    const second = route.request().postDataJSON().feed === savedFeeds[1].url;
+    const { items } = ordered(ids.map(headline));
+    // The former last item of page one now sorts after all the others.
+    if (phase === "recovered") items[19].publishedAt = "2026-12-08T00:00:00Z";
+    return route.fulfill({
+      json: { items: second ? items.slice(24) : items.slice(0, 24) },
+    });
+  });
+  const cards = page.locator("[data-article]");
+  await page.goto("/");
+  await expect.poll(() => saved(page)).toBe("0");
+  await expect(cards).toHaveCount(20);
+  phase = "offline";
+  await page.reload();
+  await expect(page.getByText("前回の記事を表示しています")).toBeVisible();
+  await page.mouse.wheel(0, 10000);
+  const retry = page
+    .locator(".news-notice")
+    .filter({ hasText: "続きを取得できませんでした" })
+    .getByRole("button", { name: "再試行" });
+  await retry.scrollIntoViewIfNeeded();
+  expect(requests).toBe(4);
+  const top = () =>
+    page
+      .locator('[data-article="17"]')
+      .evaluate((el) => el.getBoundingClientRect().top);
+  const before = await top();
+  phase = "recovered";
+  await retry.click();
+  const titles = corrected.map((id) => headline(id).title);
+  await expect(cards.locator("button")).toHaveText(titles);
+  await expect(page.locator(".news-notice")).toHaveCount(0);
+  expect(Math.abs((await top()) - before)).toBeLessThan(1);
+  expect(requests).toBe(6);
+  expect(await saved(page)).toBe("0");
+
+  // Both saved pages must belong to the recovered list.
+  phase = "offline";
+  await page.reload();
+  await expect(page.getByText("前回の記事を表示しています")).toBeVisible();
+  await page.mouse.wheel(0, 10000);
+  await expect(cards.locator("button")).toHaveText(titles);
+  expect(requests).toBe(8);
+});
+
+test("keeps a visible boundary through tab suspension, expired reload and failure", async ({
+  page,
+}) => {
+  const ids = [
+    ...Array.from({ length: 12 }, (_, i) => String(i)),
+    "A",
+    "older",
+  ];
+  let requests = 0;
+  let resume!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  await page.clock.setFixedTime(new Date("2026-12-09T04:00:00Z"));
+  await page.addInitScript((k) => {
+    if (!localStorage.getItem(k)) localStorage.setItem(k, "A");
+  }, key);
+  await page.route("**/api/feed", async (route) => {
+    requests++;
+    if (requests <= 2)
+      return route.fulfill({ json: ordered(ids.map(headline)) });
+    await pending;
+    return route.fulfill({ status: 502 });
+  });
+  await page.goto("/");
+  await expectBottom(page);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Page.setWebLifecycleState", { state: "frozen" });
+  await cdp.send("Page.setWebLifecycleState", { state: "active" });
+  await page.clock.setFixedTime(new Date("2026-12-09T05:00:00Z"));
+  await expectBottom(page);
+  expect(requests).toBe(2);
+  await page.reload();
+  await expect(page.getByText("更新中…")).toBeVisible();
+  await expectBoundary(page, "A");
+  await expectBottom(page);
+  resume();
+  await expect(page.getByText("前回の記事を表示しています")).toBeVisible();
+  await expectBoundary(page, "A");
+  await expectBottom(page);
+  expect(await saved(page)).toBe("0");
+  expect(requests).toBe(4);
+  // An empty response must not replace the last useful list on disk.
+  await page.route(
+    "**/api/feed",
+    (route) => route.fulfill({ json: ordered([]) }),
+    { times: 2 },
+  );
+  await page.reload();
+  await expect(page.getByText("表示できる記事はありません。")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("前回の記事を表示しています")).toBeVisible();
+  await expectBoundary(page, "A");
+});
+
+test("reopens a closed tab with the last complete list and respects manual scrolling during refresh", async ({
+  page,
+  context,
+}) => {
+  const ids = [
+    ...Array.from({ length: 12 }, (_, i) => String(i)),
+    "A",
+    "older",
+  ];
+  await page.addInitScript((k) => localStorage.setItem(k, "A"), key);
+  await page.route("**/api/feed", (route) =>
+    route.fulfill({ json: ordered(ids.map(headline)) }),
+  );
+  await page.goto("/");
+  await expectBottom(page);
+  await page.close();
+  const reopened = await context.newPage();
+  for (const feed of savedFeeds.slice(0, 2))
+    await reopened.route(feed.url, (route) => route.abort());
+  let requests = 0;
+  let resume!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  await reopened.route("**/api/feed", async (route) => {
+    requests++;
+    await pending;
+    return route.fulfill({ json: ordered(["new", ...ids].map(headline)) });
+  });
+  await reopened.goto("/");
+  await expect(reopened.getByText("更新中…")).toBeVisible();
+  await expectBoundary(reopened, "A");
+  await expectBottom(reopened);
+  const top = () =>
+    reopened
+      .locator('[data-article="7"]')
+      .evaluate((el) => el.getBoundingClientRect().top);
+  await reopened.mouse.wheel(0, -280);
+  await expect.poll(top).toBeGreaterThan(100);
+  const before = await top();
+  resume();
+  await expect.poll(() => saved(reopened)).toBe("new");
+  await expectBoundary(reopened, "0");
+  expect(Math.abs((await top()) - before)).toBeLessThan(1);
+  expect(requests).toBe(2);
+});
