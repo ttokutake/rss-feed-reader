@@ -444,3 +444,105 @@ test("retrying an uncached continuation refreshes the entire list", async ({
   await expect(cards.locator("button")).toHaveText(titles);
   expect(requests).toBe(8);
 });
+
+test("keeps a visible boundary through tab suspension, expired reload and failure", async ({
+  page,
+}) => {
+  const ids = [
+    ...Array.from({ length: 12 }, (_, i) => String(i)),
+    "A",
+    "older",
+  ];
+  let requests = 0;
+  let resume!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  await page.clock.setFixedTime(new Date("2026-12-09T04:00:00Z"));
+  await page.addInitScript((k) => {
+    if (!localStorage.getItem(k)) localStorage.setItem(k, "A");
+  }, key);
+  await page.route("**/api/feed", async (route) => {
+    requests++;
+    if (requests <= 2)
+      return route.fulfill({ json: ordered(ids.map(headline)) });
+    await pending;
+    return route.fulfill({ status: 502 });
+  });
+  await page.goto("/");
+  await expectBottom(page);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Page.setWebLifecycleState", { state: "frozen" });
+  await cdp.send("Page.setWebLifecycleState", { state: "active" });
+  await page.clock.setFixedTime(new Date("2026-12-09T05:00:00Z"));
+  await expectBottom(page);
+  expect(requests).toBe(2);
+  await page.reload();
+  await expect(page.getByText("更新中…")).toBeVisible();
+  await expectBoundary(page, "A");
+  await expectBottom(page);
+  resume();
+  await expect(page.getByText("前回の記事を表示しています")).toBeVisible();
+  await expectBoundary(page, "A");
+  await expectBottom(page);
+  expect(await saved(page)).toBe("0");
+  expect(requests).toBe(4);
+  // An empty response must not replace the last useful list on disk.
+  await page.route(
+    "**/api/feed",
+    (route) => route.fulfill({ json: ordered([]) }),
+    { times: 2 },
+  );
+  await page.reload();
+  await expect(page.getByText("表示できる記事はありません。")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("前回の記事を表示しています")).toBeVisible();
+  await expectBoundary(page, "A");
+});
+
+test("reopens a closed tab with the last complete list and respects manual scrolling during refresh", async ({
+  page,
+  context,
+}) => {
+  const ids = [
+    ...Array.from({ length: 12 }, (_, i) => String(i)),
+    "A",
+    "older",
+  ];
+  await page.addInitScript((k) => localStorage.setItem(k, "A"), key);
+  await page.route("**/api/feed", (route) =>
+    route.fulfill({ json: ordered(ids.map(headline)) }),
+  );
+  await page.goto("/");
+  await expectBottom(page);
+  await page.close();
+  const reopened = await context.newPage();
+  for (const feed of savedFeeds.slice(0, 2))
+    await reopened.route(feed.url, (route) => route.abort());
+  let requests = 0;
+  let resume!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  await reopened.route("**/api/feed", async (route) => {
+    requests++;
+    await pending;
+    return route.fulfill({ json: ordered(["new", ...ids].map(headline)) });
+  });
+  await reopened.goto("/");
+  await expect(reopened.getByText("更新中…")).toBeVisible();
+  await expectBoundary(reopened, "A");
+  await expectBottom(reopened);
+  const top = () =>
+    reopened
+      .locator('[data-article="7"]')
+      .evaluate((el) => el.getBoundingClientRect().top);
+  await reopened.mouse.wheel(0, -280);
+  await expect.poll(top).toBeGreaterThan(100);
+  const before = await top();
+  resume();
+  await expect.poll(() => saved(reopened)).toBe("new");
+  await expectBoundary(reopened, "0");
+  expect(Math.abs((await top()) - before)).toBeLessThan(1);
+  expect(requests).toBe(2);
+});

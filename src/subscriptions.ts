@@ -7,6 +7,7 @@ import {
   feedUrl,
   readFeed,
 } from "./feed";
+import { clearLastList } from "./last-list";
 import { NEWS_TTL, type News } from "./news";
 
 export type Subscription = { url: string; title: string };
@@ -125,6 +126,7 @@ export function createReader(feeds: Subscription[]) {
 
 export function saveSubscriptions(feeds: Subscription[]) {
   localStorage.setItem(storageKey, JSON.stringify(feeds));
+  clearLastList();
   for (const url of recent.keys())
     if (!feeds.some((f) => f.url === url)) recent.delete(url);
 }

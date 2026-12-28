@@ -11,6 +11,7 @@ import {
 import { createRoot } from "react-dom/client";
 import { loadCached } from "./cache";
 import { FeedManager } from "./FeedManager";
+import { lastList, type ReaderPage, saveLastList } from "./last-list";
 import { type Headline, NEWS_TTL, type News } from "./news";
 import {
   createReader,
@@ -25,55 +26,82 @@ import {
 } from "./translation";
 import "./style.css";
 
-type ReaderPage = News & { snapshotId?: string };
-
 function useNews(
   key: string,
   refreshOnMount: boolean,
   load: (retry: boolean) => Promise<ReaderPage>,
   snapshotId?: string,
+  previous?: string | null,
 ) {
-  const [value, setValue] = useState<ReaderPage>();
+  const [value, setValue] = useState(() =>
+    refreshOnMount ? lastList(key) : undefined,
+  );
   const [status, setStatus] = useState<
     "loading" | "updating" | "ready" | "error"
-  >("loading");
+  >(value ? "updating" : "loading");
   const [attempt, setAttempt] = useState(0);
 
-  // A retry from below can remove the first page's notice above the viewport.
   const headlines = useRef<HTMLUListElement>(null);
-  const retryTop = useRef<number | undefined>(undefined);
+  const anchor = useRef<{ row: Element; top: number } | undefined>(undefined);
   useLayoutEffect(() => {
-    const top = retryTop.current;
+    const saved = anchor.current;
+    anchor.current = undefined;
     if (
-      value?.items.length &&
-      top !== undefined &&
-      top < 0 &&
-      headlines.current
+      value &&
+      (status === "ready" || status === "error") &&
+      saved?.row.isConnected
     )
-      window.scrollBy(0, headlines.current.getBoundingClientRect().top - top);
-    retryTop.current = undefined;
-  }, [value]);
+      window.scrollBy(0, saved.row.getBoundingClientRect().top - saved.top);
+  }, [value, status]);
 
   const refresh = useRef(refreshOnMount);
-  useEffect(() => {
+  const cached = useRef(value);
+  const initialHead = useRef(previous);
+  useLayoutEffect(() => {
     let active = true;
+    function keepPosition() {
+      if (!refresh.current || window.scrollY <= 0 || !headlines.current) return;
+      const row =
+        Array.from(headlines.current.children).find(
+          (item) => item.getBoundingClientRect().bottom > 0,
+        ) ?? headlines.current;
+      anchor.current = { row, top: row.getBoundingClientRect().top };
+    }
     loadCached<ReaderPage>(
       key,
       NEWS_TTL,
-      () => load(attempt > 0),
+      async () => {
+        const page = await load(attempt > 0);
+        if (!refresh.current) return page;
+        const last = cached.current;
+        const resumed =
+          "wasDiscarded" in document &&
+          document.wasDiscarded &&
+          last?.items[0] &&
+          last.items[0].id === page.items[0]?.id;
+        return {
+          ...page,
+          boundary: resumed ? last.boundary : initialHead.current,
+        };
+      },
       (data, state) => {
-        if (active) {
-          if (attempt > 0 && state === "updated")
-            retryTop.current = headlines.current?.getBoundingClientRect().top;
-          setValue(data);
-          setStatus(state === "stale" ? "updating" : "ready");
+        if (!active || (state === "stale" && !data.items.length)) return;
+        if (state === "stale") cached.current = data;
+        if (state === "updated") {
+          keepPosition();
+          if (refresh.current && isComplete(data)) saveLastList(key, data);
         }
+        setValue(data);
+        setStatus(state === "stale" ? "updating" : "ready");
       },
       isComplete,
       refresh.current || attempt > 0,
       snapshotId,
     ).catch(() => {
-      if (active) setStatus("error");
+      if (active) {
+        keepPosition();
+        setStatus("error");
+      }
     });
     return () => {
       active = false;
@@ -277,22 +305,51 @@ function ArticleView({ item }: { item: Headline }) {
   );
 }
 
-const isComplete = (news: News) => news.unavailable.length === 0;
+const isComplete = (news: News) =>
+  news.items.length > 0 && news.unavailable.length === 0;
 
 // Limit initial loading to three pages including the first one.
 const initialPages = 3;
-type Alignment = { remaining: number; stop: () => void };
+type Alignment = {
+  preview: { current: { row: HTMLElement; bottom: number } | undefined };
+  remaining: number;
+  stop: () => void;
+};
 
 function useInitialAlignment() {
+  // A discarded tab can reload in the background with a zero-sized viewport.
+  const [ready, setReady] = useState(() => window.innerHeight > 0);
   const [active, setActive] = useState(true);
+  const preview = useRef<{ row: HTMLElement; bottom: number } | undefined>(
+    undefined,
+  );
   const stop = useCallback(() => setActive(false), []);
   useLayoutEffect(() => {
     if (!active) return;
+    if (!ready) {
+      const wake = () => setReady(window.innerHeight > 0);
+      window.addEventListener("resize", wake);
+      wake();
+      return () => window.removeEventListener("resize", wake);
+    }
     const controller = new AbortController();
     const options = { passive: true, signal: controller.signal };
-    for (const event of ["wheel", "touchmove", "scroll", "pointerdown"]) {
+    for (const event of ["wheel", "touchmove", "pointerdown"]) {
       window.addEventListener(event, stop, options);
     }
+    window.addEventListener(
+      "scroll",
+      () => {
+        // Browser scroll anchoring may keep the preview in place as controls load.
+        const saved = preview.current;
+        if (
+          !saved ||
+          Math.abs(saved.row.getBoundingClientRect().bottom - saved.bottom) > 1
+        )
+          stop();
+      },
+      options,
+    );
     window.addEventListener(
       "keydown",
       (event) => {
@@ -312,8 +369,10 @@ function useInitialAlignment() {
       options,
     );
     return () => controller.abort();
-  }, [active, stop]);
-  return active ? { remaining: initialPages, stop } : undefined;
+  }, [active, ready, stop]);
+  return active && ready
+    ? { preview, remaining: initialPages, stop }
+    : undefined;
 }
 
 function NextNewsPage({
@@ -406,6 +465,7 @@ function NewsView({
     Boolean(onHead),
     load,
     snapshotId,
+    previous,
   );
   useEffect(() => {
     if (after) return;
@@ -421,10 +481,28 @@ function NewsView({
   useLayoutEffect(() => {
     if (head && save) save(head);
   }, [head, save]);
-  const boundary = head && (after || head !== previous) ? previous : null;
+  const marker =
+    after || !previous ? previous : (news.value?.boundary ?? previous);
+  const boundary = after || items?.[0]?.id !== marker ? marker : null;
   const found = boundary && items?.some((item) => item.id === boundary);
   const card = useRef<HTMLLIElement>(null);
   const stop = alignment?.stop;
+  const preview = alignment?.preview;
+  useLayoutEffect(() => {
+    if (
+      preview &&
+      !after &&
+      news.status === "updating" &&
+      found &&
+      card.current
+    ) {
+      card.current.scrollIntoView({ block: "end", behavior: "instant" });
+      preview.current = {
+        row: card.current,
+        bottom: card.current.getBoundingClientRect().bottom,
+      };
+    }
+  }, [preview, after, news.status, found]);
   const canContinue = Boolean(next && alignment && alignment.remaining > 1);
   useLayoutEffect(() => {
     if (!stop || news.status === "loading" || news.status === "updating")
@@ -479,7 +557,7 @@ function NewsView({
           list={list ?? news}
           alignment={
             alignment && canContinue && head && boundary && !found
-              ? { remaining: alignment.remaining - 1, stop: alignment.stop }
+              ? { ...alignment, remaining: alignment.remaining - 1 }
               : undefined
           }
           previous={found ? null : boundary}
