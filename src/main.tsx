@@ -74,14 +74,13 @@ function useNews(
         const page = await load(attempt > 0);
         if (!refresh.current) return page;
         const last = cached.current;
-        const resumed =
-          "wasDiscarded" in document &&
-          document.wasDiscarded &&
-          last?.items[0] &&
-          last.items[0].id === page.items[0]?.id;
+        // Reloading an unchanged list must not replace its boundary with its own head.
+        const head = page.items[0]?.id;
+        const unchanged =
+          head && head === initialHead.current && head === last?.items[0]?.id;
         return {
           ...page,
-          boundary: resumed ? last.boundary : initialHead.current,
+          boundary: unchanged ? last.boundary : initialHead.current,
         };
       },
       (data, state) => {
@@ -342,6 +341,8 @@ function useInitialAlignment() {
       () => {
         // Browser scroll anchoring may keep the preview in place as controls load.
         const saved = preview.current;
+        // Replacing the preview can queue a layout scroll while page 2 or 3 mounts.
+        if (saved && !saved.row.isConnected) return;
         if (
           !saved ||
           Math.abs(saved.row.getBoundingClientRect().bottom - saved.bottom) > 1
@@ -515,8 +516,11 @@ function NewsView({
     if (found && card.current) {
       card.current.scrollIntoView({ block: "end", behavior: "instant" });
       stop();
-    } else if (!canContinue) stop();
-  }, [stop, news.status, head, save, boundary, canContinue, found]);
+    } else if (!canContinue) {
+      if (preview?.current) window.scrollTo(0, 0);
+      stop();
+    }
+  }, [stop, news.status, head, save, boundary, canContinue, found, preview]);
 
   return (
     <>
