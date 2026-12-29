@@ -1,15 +1,14 @@
 import type { Headline, News } from "../src/news.ts";
 
-function cursor(item: Headline) {
+export function cursor(item: Pick<Headline, "id" | "publishedAt">) {
   return `${item.publishedAt}/${item.id}`;
 }
 
-export function pageNews(
-  items: Headline[],
-  unavailable: string[],
-  after?: string,
-  pageSize = 20,
-): News {
+export function firstAfter(items: Headline[], point: string) {
+  return items.findIndex((item) => cursor(item) < point);
+}
+
+export function newsSnapshot(items: Headline[], unavailable: string[]) {
   const urls = new Set<string>();
   const sorted = [...items]
     .sort((left, right) => {
@@ -22,13 +21,18 @@ export function pageNews(
       urls.add(item.url);
       return true;
     });
-  const start = after ? sorted.findIndex((item) => cursor(item) < after) : 0;
-  const page = start < 0 ? [] : sorted.slice(start, start + pageSize);
-  const last = page.at(-1);
   return {
-    items: page,
-    unavailable,
-    nextCursor:
-      last && start + pageSize < sorted.length ? cursor(last) : undefined,
+    items: sorted,
+    page(after?: string, pageSize = 20): News {
+      const start = after ? firstAfter(sorted, after) : 0;
+      const page = start < 0 ? [] : sorted.slice(start, start + pageSize);
+      const last = page.at(-1);
+      return {
+        items: page,
+        unavailable,
+        nextCursor:
+          last && start + pageSize < sorted.length ? cursor(last) : undefined,
+      };
+    },
   };
 }

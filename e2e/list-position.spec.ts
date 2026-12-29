@@ -604,3 +604,92 @@ test("keeps the same boundary on a delayed manual reload, then aligns a new one 
   await expect(page.locator("[data-article]")).toHaveCount(60);
   expect(requests).toBe(6);
 });
+
+const estimate = "前回の境界（配信時刻から推定）";
+const timed = (id: string, seconds = 0) => ({
+  ...headline(id),
+  publishedAt: new Date(Date.UTC(2025, 2, 1, 0, 0, seconds)).toISOString(),
+});
+
+test("uses a cached ID-only head for a tie only after a missing feed recovers", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 730 });
+  let phase = 0;
+  let requests = 0;
+  await page.route("**/api/feed", (route) => {
+    requests++;
+    if (
+      phase === 1 &&
+      route.request().postDataJSON().feed === savedFeeds[0].url
+    )
+      return route.fulfill({ status: 502 });
+    const items = phase
+      ? [
+          timed("new", 1),
+          timed("c"),
+          timed("a"),
+          { ...headline("undated"), publishedAt: "" },
+        ]
+      : [timed("b")];
+    return route.fulfill({ json: { items } });
+  });
+  await page.goto("/");
+  await expect.poll(() => saved(page)).toBe("b");
+  // Existing v9 list and bare head before the time marker was introduced.
+  await page.evaluate(() =>
+    localStorage.removeItem("rss-feed-reader:list-time:v1"),
+  );
+  phase = 1;
+  await page.reload();
+  await expect(page.getByText("取得できなかった配信元")).toBeVisible();
+  await expect(page.locator(".list-boundary")).toHaveCount(0);
+  expect(await saved(page)).toBe("b");
+  phase = 2;
+  await page.getByRole("button", { name: "再試行" }).click();
+  await expect(page.locator('[data-article="a"] .list-boundary')).toHaveText(
+    estimate,
+  );
+  await expect(page.getByText(estimate)).toBeInViewport();
+  expect(requests).toBe(6);
+});
+
+test("keeps a small marker beyond 24 hours, then prefers a corrected ID on a later page", async ({
+  page,
+  context,
+}) => {
+  await page.clock.setFixedTime(new Date("2026-12-09T04:00:00Z"));
+  await page.route("**/api/feed", (route) =>
+    route.fulfill({ json: { items: [timed("b")] } }),
+  );
+  await page.goto("/");
+  await expect.poll(() => saved(page)).toBe("b");
+  await page.close();
+  const reopened = await context.newPage();
+  await reopened.clock.setFixedTime(new Date("2026-12-10T05:00:00Z"));
+  for (const feed of savedFeeds.slice(0, 2))
+    await reopened.route(feed.url, (route) => route.abort());
+  let requests = 0;
+  const items = Array.from({ length: 46 }, (_, i) =>
+    timed(i === 20 ? "A" : String(i), i < 20 ? 20 - i : 19 - i),
+  );
+  await reopened.route("**/api/feed", (route) => {
+    requests++;
+    const second = route.request().postDataJSON().feed === savedFeeds[1].url;
+    return route.fulfill({
+      json: { items: items.filter((_, i) => i % 2 === Number(second)) },
+    });
+  });
+  await reopened.goto("/");
+  await expect(
+    reopened.locator('[data-article="A"] .list-boundary'),
+  ).toHaveText(estimate);
+  await expectBottom(reopened);
+  expect(requests).toBe(2);
+  items.push(timed("b", -100));
+  await reopened.reload();
+  await expectBoundary(reopened, "b");
+  await expect(reopened.getByText(label)).toBeInViewport();
+  await expect(reopened.getByText(estimate)).toHaveCount(0);
+  expect(requests).toBe(4);
+});
