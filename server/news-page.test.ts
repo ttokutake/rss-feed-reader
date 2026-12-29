@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Headline } from "../src/news.ts";
-import { pageNews } from "./news-page.ts";
+import { newsSnapshot } from "./news-page.ts";
 
 test("continues after the last item even when newer headlines arrive", () => {
   const items: Headline[] = Array.from({ length: 42 }, (_, index) => ({
@@ -11,8 +11,8 @@ test("continues after the last item even when newer headlines arrive", () => {
     publishedAt: "2026-12-09T02:00:00.000Z",
     url: `https://example.com/${index}`,
   }));
-  const first = pageNews(items, []);
-  const second = pageNews(
+  const first = newsSnapshot(items, []).page();
+  const second = newsSnapshot(
     [
       ...items,
       {
@@ -23,9 +23,8 @@ test("continues after the last item even when newer headlines arrive", () => {
       },
     ],
     [],
-    first.nextCursor,
-  );
-  const last = pageNews(items, [], second.nextCursor);
+  ).page(first.nextCursor);
+  const last = newsSnapshot(items, []).page(second.nextCursor);
   expect([first.items.length, second.items.length, last.items.length]).toEqual([
     20, 20, 2,
   ]);
@@ -52,11 +51,11 @@ test("keeps the newest copy of a URL and skips its older copy on the next page",
     publishedAt: "2026-12-09T02:00:30.000Z",
   };
   const feed = [olderCopy, ...items];
-  const first = pageNews(feed, []);
+  const first = newsSnapshot(feed, []).page();
   expect(first.items).toHaveLength(20);
   expect(first.items.at(-1)).toEqual(items[1]);
   expect(first.nextCursor).toBeDefined();
-  const second = pageNews(feed, [], first.nextCursor);
+  const second = newsSnapshot(feed, []).page(first.nextCursor);
   expect(second.items).toEqual([items[0]]);
   expect(second.nextCursor).toBeUndefined();
 });

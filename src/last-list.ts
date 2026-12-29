@@ -4,6 +4,8 @@ import { webUrl } from "./web-url";
 export type ReaderPage = News & {
   snapshotId?: string;
   boundary?: string | null;
+  boundaryTime?: string;
+  approximate?: string;
 };
 
 const storageKey = "rss-feed-reader:last-list:v1";
@@ -38,6 +40,10 @@ export function lastList(key: string): ReaderPage | undefined {
       age < maxAge &&
       typeof page.snapshotId === "string" &&
       (page.boundary == null || typeof page.boundary === "string") &&
+      (page.approximate === undefined ||
+        typeof page.approximate === "string") &&
+      (page.boundaryTime === undefined ||
+        typeof page.boundaryTime === "string") &&
       (page.nextCursor === undefined || typeof page.nextCursor === "string") &&
       Array.isArray(page.unavailable) &&
       !page.unavailable.length &&

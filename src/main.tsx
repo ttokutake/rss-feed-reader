@@ -12,10 +12,12 @@ import { createRoot } from "react-dom/client";
 import { loadCached } from "./cache";
 import { FeedManager } from "./FeedManager";
 import { lastList, type ReaderPage, saveLastList } from "./last-list";
+import { listBoundary, readHead, saveHead } from "./list-boundary";
 import { type Headline, NEWS_TTL, type News } from "./news";
 import {
   createReader,
   type Subscription,
+  subscriptionKey,
   subscriptions,
 } from "./subscriptions";
 import {
@@ -27,12 +29,14 @@ import {
 import "./style.css";
 
 function useNews(
-  key: string,
+  scope: string,
   refreshOnMount: boolean,
-  load: (retry: boolean) => Promise<ReaderPage>,
+  load: (retry: boolean) => Promise<{ page: ReaderPage; ordered: Headline[] }>,
   snapshotId?: string,
-  previous?: string | null,
+  previous: string | null = null,
+  after?: string,
 ) {
+  const key = `${scope}|${after ?? ""}`;
   const [value, setValue] = useState(() =>
     refreshOnMount ? lastList(key) : undefined,
   );
@@ -71,25 +75,23 @@ function useNews(
       key,
       NEWS_TTL,
       async () => {
-        const page = await load(attempt > 0);
+        const { page, ordered } = await load(attempt > 0);
         if (!refresh.current) return page;
-        const last = cached.current;
-        // Reloading an unchanged list must not replace its boundary with its own head.
-        const head = page.items[0]?.id;
-        const unchanged =
-          head && head === initialHead.current && head === last?.items[0]?.id;
         return {
           ...page,
-          boundary: unchanged ? last.boundary : initialHead.current,
+          ...listBoundary(
+            scope,
+            initialHead.current,
+            cached.current,
+            ordered,
+            isComplete(page),
+          ),
         };
       },
       (data, state) => {
         if (!active || (state === "stale" && !data.items.length)) return;
         if (state === "stale") cached.current = data;
-        if (state === "updated") {
-          keepPosition();
-          if (refresh.current && isComplete(data)) saveLastList(key, data);
-        }
+        if (state === "updated") keepPosition();
         setValue(data);
         setStatus(state === "stale" ? "updating" : "ready");
       },
@@ -105,7 +107,7 @@ function useNews(
     return () => {
       active = false;
     };
-  }, [key, attempt, load, snapshotId]);
+  }, [key, scope, attempt, load, snapshotId]);
 
   return {
     headlines,
@@ -380,6 +382,7 @@ function NextNewsPage({
   list,
   alignment,
   previous,
+  estimated,
   after,
   snapshotId,
   open,
@@ -387,6 +390,7 @@ function NextNewsPage({
 }: {
   alignment?: Alignment;
   previous: string | null;
+  estimated?: boolean;
   list: ListRequest;
   after: string;
   snapshotId?: string;
@@ -419,6 +423,7 @@ function NextNewsPage({
       list={list}
       alignment={alignment}
       previous={previous}
+      estimated={estimated}
       snapshotId={snapshotId}
       after={after}
       open={open}
@@ -439,6 +444,7 @@ function NewsView({
   list,
   alignment,
   previous,
+  estimated = false,
   onHead,
   after,
   snapshotId,
@@ -447,8 +453,9 @@ function NewsView({
 }: {
   alignment?: Alignment;
   previous: string | null;
+  estimated?: boolean;
   list?: ListRequest;
-  onHead?: (id: string) => void;
+  onHead?: (page: ReaderPage) => void;
   after?: string;
   snapshotId?: string;
   open: (item: Headline) => void;
@@ -462,11 +469,12 @@ function NewsView({
     [reader, after, snapshotId],
   );
   const news = useNews(
-    `${reader.key}|${after ?? ""}`,
+    reader.key,
     Boolean(onHead),
     load,
     snapshotId,
     previous,
+    after,
   );
   useEffect(() => {
     if (after) return;
@@ -480,10 +488,13 @@ function NewsView({
   const save =
     head && news.value && isComplete(news.value) ? onHead : undefined;
   useLayoutEffect(() => {
-    if (head && save) save(head);
-  }, [head, save]);
+    if (news.value && save) save(news.value);
+  }, [news.value, save]);
   const marker =
-    after || !previous ? previous : (news.value?.boundary ?? previous);
+    after || !previous
+      ? previous
+      : (news.value?.approximate ?? news.value?.boundary ?? previous);
+  const approximate = after ? estimated : Boolean(news.value?.approximate);
   const boundary = after || items?.[0]?.id !== marker ? marker : null;
   const found = boundary && items?.some((item) => item.id === boundary);
   const card = useRef<HTMLLIElement>(null);
@@ -538,7 +549,11 @@ function NewsView({
             data-article={item.id}
           >
             {item.id === boundary && (
-              <div className="list-boundary">ここから前回の一覧</div>
+              <div className="list-boundary">
+                {approximate
+                  ? "前回の境界（配信時刻から推定）"
+                  : "ここから前回の一覧"}
+              </div>
             )}
             <button type="button" onClick={() => open(item)}>
               <HeadlineThumbnail
@@ -565,6 +580,7 @@ function NewsView({
               : undefined
           }
           previous={found ? null : boundary}
+          estimated={approximate}
           snapshotId={news.value?.snapshotId}
           after={next}
           open={open}
@@ -579,18 +595,6 @@ function historyArticle(): Headline | undefined {
   return history.state?.rssFeedArticle ?? history.state?.basketballArticle;
 }
 
-const headKey = "rss-feed-reader:list-head";
-function readHead() {
-  try {
-    return (
-      localStorage.getItem(headKey) ??
-      localStorage.getItem("basketball-news:list-head")
-    );
-  } catch {
-    return null;
-  }
-}
-
 function App() {
   const alignment = useInitialAlignment();
   const [feeds, setFeeds] = useState(subscriptions);
@@ -600,9 +604,16 @@ function App() {
   // Partial lists can restore the boundary, but only a complete list advances it.
   const [previous, setPrevious] = useState(readHead);
   const [headSaved, setHeadSaved] = useState(false);
-  function rememberHead(id: string) {
+  function rememberHead(page: ReaderPage) {
     try {
-      localStorage.setItem(headKey, id);
+      // Don't overwrite a different head or subscription set saved by a faster tab.
+      if (
+        readHead() === previous &&
+        subscriptionKey(subscriptions()) === reader.key
+      ) {
+        saveHead(reader.key, page);
+        saveLastList(`${reader.key}|`, page);
+      }
     } catch {
       setPrevious(null);
     }
