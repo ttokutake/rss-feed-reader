@@ -79,7 +79,8 @@ test("remembers the list head across scrolling and article navigation, then adva
   await page.reload();
   await expect(page.getByText("見出し Z")).toBeVisible();
   await expect.poll(() => saved(page)).toBe("Z");
-  await expect(page.getByText(label)).toHaveCount(0);
+  await expect(page.getByText("更新中…")).toHaveCount(0);
+  await expectBoundary(page, "X");
 });
 
 async function expectBottom(page: Page) {
@@ -545,4 +546,61 @@ test("reopens a closed tab with the last complete list and respects manual scrol
   await expectBoundary(reopened, "0");
   expect(Math.abs((await top()) - before)).toBeLessThan(1);
   expect(requests).toBe(2);
+});
+
+test("keeps the same boundary on a delayed manual reload, then aligns a new one on page three", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date("2026-12-09T04:00:00Z"));
+  await page.addInitScript((k) => {
+    if (!localStorage.getItem(k)) localStorage.setItem(k, "A");
+  }, key);
+  const ids = [
+    ...Array.from({ length: 12 }, (_, i) => String(i)),
+    "A",
+    "older",
+  ];
+  let requests = 0;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/feed", async (route) => {
+    if (++requests > 2) await gate;
+    const second = route.request().postDataJSON().feed === savedFeeds[1].url;
+    const { items } = ordered(ids.map(headline));
+    return route.fulfill({
+      json: { items: items.filter((_, i) => i % 2 === Number(second)) },
+    });
+  });
+  await page.goto("/");
+  await expectBottom(page);
+  await page.clock.setFixedTime(new Date("2026-12-09T06:00:00Z"));
+  await page.reload();
+  await expect(page.getByText("更新中…")).toBeVisible();
+  await expectBottom(page);
+  release();
+  await expect(page.getByText("更新中…")).toHaveCount(0);
+  await expectBoundary(page, "A");
+  await expectBottom(page);
+  expect(await saved(page)).toBe("0");
+
+  ids.unshift(...Array.from({ length: 48 }, (_, i) => `new-${i}`));
+  await page.clock.setFixedTime(new Date("2026-12-09T10:00:00Z"));
+  // Deliver the browser's pending layout scroll after the preview row is removed,
+  // before the next page mounts. No wheel, touch or keyboard input.
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      if (!document.querySelector('[data-article="new-0"]')) return;
+      observer.disconnect();
+      window.dispatchEvent(new Event("scroll"));
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  });
+  await page.reload();
+  await expect.poll(() => saved(page)).toBe("new-0");
+  await expectBoundary(page, "0");
+  await expect(page.getByText(label)).toBeInViewport();
+  await expect(page.locator("[data-article]")).toHaveCount(60);
+  expect(requests).toBe(6);
 });
