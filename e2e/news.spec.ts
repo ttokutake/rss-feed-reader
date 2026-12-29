@@ -1,4 +1,4 @@
-import { readFileSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import type { Headline } from "../src/news";
@@ -45,6 +45,10 @@ test("Wrangler points to the tested Worker and built site", () => {
   expect(realpathSync(join(assets.directory, "index.html"))).toBe(
     realpathSync("dist/index.html"),
   );
+  // /assets/* is immutable. Reserve it for Vite's versioned build outputs.
+  expect(existsSync("public/assets")).toBe(false);
+  for (const file of readdirSync(join(assets.directory, "assets")))
+    expect(file).toMatch(/-[\w-]{8}\.[\w]+$/);
 });
 
 test("opens in-app articles without further upstream requests at mobile width", async ({
