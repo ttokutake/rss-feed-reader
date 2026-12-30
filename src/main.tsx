@@ -141,6 +141,13 @@ function RequestStatus({
   if (status === "ready" && !failed?.length)
     return empty ? <p>表示できる記事はありません。</p> : null;
 
+  if (first && !empty && status === "updating" && !retrying)
+    return (
+      <div className="news-announcement" role="status">
+        記事を更新中…
+      </div>
+    );
+
   const notice = retrying || status === "error" || Boolean(failed?.length);
   let message = status === "loading" ? "読み込み中…" : "更新中…";
   let detail = "";
@@ -541,7 +548,11 @@ function NewsView({
         feeds={feeds}
         first={!after}
       />
-      <ul ref={news.headlines} className="headlines">
+      <ul
+        ref={news.headlines}
+        className="headlines"
+        aria-busy={!after && news.status === "updating"}
+      >
         {items?.map((item) => (
           <li
             key={item.id}
@@ -655,6 +666,7 @@ function App() {
         <header className="reader-header">
           <nav aria-label="メイン">
             <a href="#news" aria-current={!manage ? "page" : undefined}>
+              <span className="refresh-indicator" aria-hidden="true" />
               記事一覧
             </a>
             <a href="#feeds" aria-current={manage ? "page" : undefined}>
