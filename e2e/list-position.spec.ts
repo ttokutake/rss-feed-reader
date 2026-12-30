@@ -30,6 +30,11 @@ async function expectBoundary(page: Page, id: string) {
   await expect(page.getByRole("button", { name: /前回/ })).toHaveCount(0);
 }
 
+// Prepending new stories must not rewrite the dates of the existing ones.
+function timeline(ids: string[]) {
+  return { items: ids.map((id, i) => timed(id, ids.length - i)) };
+}
+
 test("remembers the list head across scrolling and article navigation, then advances on reload", async ({
   page,
 }) => {
@@ -38,7 +43,7 @@ test("remembers the list head across scrolling and article navigation, then adva
   );
   const ids = ["A", ...Array.from({ length: 18 }, (_, i) => String(i))];
   await page.route("**/api/feed", (route) =>
-    route.fulfill({ json: ordered(ids.map(headline)) }),
+    route.fulfill({ json: timeline(ids) }),
   );
   await page.goto("/");
   await expect.poll(() => saved(page)).toBe("A");
@@ -262,7 +267,7 @@ test("aligns a partial list on page two without advancing the saved head", async
     const ids = partial
       ? [...Array.from({ length: 21 }, (_, i) => String(i)), "A", "older"]
       : ["A", "older"];
-    return route.fulfill({ json: ordered(ids.map(headline)) });
+    return route.fulfill({ json: timeline(ids) });
   });
   await page.goto("/");
   await expect.poll(() => saved(page)).toBe("A");
@@ -511,7 +516,7 @@ test("reopens a closed tab with the last complete list and respects manual scrol
   ];
   await page.addInitScript((k) => localStorage.setItem(k, "A"), key);
   await page.route("**/api/feed", (route) =>
-    route.fulfill({ json: ordered(ids.map(headline)) }),
+    route.fulfill({ json: timeline(ids) }),
   );
   await page.goto("/");
   await expectBottom(page);
@@ -527,7 +532,7 @@ test("reopens a closed tab with the last complete list and respects manual scrol
   await reopened.route("**/api/feed", async (route) => {
     requests++;
     await pending;
-    return route.fulfill({ json: ordered(["new", ...ids].map(headline)) });
+    return route.fulfill({ json: timeline(["new", ...ids]) });
   });
   await reopened.goto("/");
   await expect(reopened.locator(".refresh-indicator")).toBeVisible();
@@ -598,7 +603,7 @@ test("keeps the boundary on a discarded tab restore, then aligns a new one on pa
   await page.route("**/api/feed", async (route) => {
     if (++requests > 2) await gate;
     const second = route.request().postDataJSON().feed === savedFeeds[1].url;
-    const { items } = ordered(ids.map(headline));
+    const { items } = timeline(ids);
     return route.fulfill({
       json: { items: items.filter((_, i) => i % 2 === Number(second)) },
     });
@@ -698,7 +703,7 @@ test("uses a cached ID-only head for a tie only after a missing feed recovers", 
   expect(requests).toBe(6);
 });
 
-test("keeps a small marker beyond 24 hours, then prefers a corrected ID on a later page", async ({
+test("keeps the saved time beyond 24 hours even if the ID reappears on a later page", async ({
   page,
   context,
 }) => {
@@ -732,8 +737,59 @@ test("keeps a small marker beyond 24 hours, then prefers a corrected ID on a lat
   expect(requests).toBe(2);
   items.push(timed("b", -100));
   await reopened.goto("/?revisit");
-  await expectBoundary(reopened, "b");
-  await expect(reopened.getByText(label)).toBeInViewport();
-  await expect(reopened.getByText(estimate)).toHaveCount(0);
+  await expect(reopened.locator(".refresh-indicator")).toBeHidden();
+  await expect(
+    reopened.locator('[data-article="A"] .list-boundary'),
+  ).toHaveText(estimate);
+  await expectBottom(reopened);
+  await expect(reopened.getByText(label)).toHaveCount(0);
   expect(requests).toBe(4);
+});
+
+test("a daily reissue with the same URL cannot move yesterday's boundary", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 730 });
+  let requests = 0;
+  let partial = false;
+  const items = [timed("wiretap"), timed("old", -60)];
+  const savedTime = () =>
+    page.evaluate(
+      () =>
+        JSON.parse(
+          localStorage.getItem("rss-feed-reader:list-time:v1") ?? "null",
+        )?.publishedAt,
+    );
+  await page.route("**/api/feed", (route) => {
+    requests++;
+    if (partial && route.request().postDataJSON().feed === savedFeeds[1].url)
+      return route.fulfill({ status: 502 });
+    return route.fulfill({ json: { items } });
+  });
+  await page.goto("/");
+  await expect.poll(savedTime).toBe(timed("wiretap").publishedAt);
+  items[0] = timed("wiretap", 86400);
+  items.push(timed("new", 3600));
+  partial = true;
+  await page.reload();
+  await expect(page.getByText("取得できなかった配信元")).toBeVisible();
+  await expect(page.locator(".list-boundary")).toHaveCount(0);
+  expect(await savedTime()).toBe(timed("wiretap").publishedAt);
+  partial = false;
+  await page.getByRole("button", { name: "再試行" }).click();
+  const old = page.locator('[data-article="old"] .list-boundary');
+  await expect(old).toHaveText(estimate);
+  expect(await savedTime()).toBe(items[0].publishedAt);
+  await page.goto("/?revisit");
+  await expect(page.locator(".refresh-indicator")).toBeHidden();
+  await expect(old).toHaveText(estimate);
+  await page.reload();
+  await expectBoundary(page, "wiretap");
+  items[0] = timed("wiretap", 172800);
+  await page.reload();
+  await expect(page.locator('[data-article="new"] .list-boundary')).toHaveText(
+    estimate,
+  );
+  await expect(page.locator(".list-boundary")).toHaveCount(1);
+  expect(requests).toBe(12);
 });
