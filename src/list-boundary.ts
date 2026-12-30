@@ -72,15 +72,16 @@ export function listBoundary(
   last: ReaderPage | undefined,
   items: Headline[],
   complete: boolean,
+  reload = false,
 ) {
   if (!previous || !items.length) return {};
   const saved = readMarker(key, previous);
-  const unchanged = items[0].id === previous;
+  const keepBoundary = items[0].id === previous && !(reload && complete);
   const matchingPage = last?.items[0]?.id === previous ? last : undefined;
-  const boundary = unchanged ? (saved ?? matchingPage)?.boundary : previous;
+  const boundary = keepBoundary ? (saved ?? matchingPage)?.boundary : previous;
   if (!boundary) return {};
   const exact = items.find((item) => item.id === boundary);
-  let time = unchanged ? saved?.boundaryTime : saved?.publishedAt;
+  let time = keepBoundary ? saved?.boundaryTime : saved?.publishedAt;
   if (exact) time = exact.publishedAt;
   // Only upgrade a bare ID. A known marker with no time rejected that date.
   else if (!saved)

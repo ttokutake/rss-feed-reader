@@ -80,7 +80,7 @@ test("remembers the list head across scrolling and article navigation, then adva
   await expect(page.getByText("見出し Z")).toBeVisible();
   await expect.poll(() => saved(page)).toBe("Z");
   await expect(page.locator(".refresh-indicator")).toBeHidden();
-  await expectBoundary(page, "X");
+  await expectBoundary(page, "Z");
 });
 
 async function expectBottom(page: Page) {
@@ -161,7 +161,6 @@ for (const interrupt of [false, true]) {
         await expect
           .poll(() => page.evaluate(() => scrollY))
           .toBeGreaterThan(0);
-        // Browser scroll anchoring compensates when the updating label disappears.
         const anchor = page.getByRole("button", {
           name: "見出し 4",
           exact: true,
@@ -548,7 +547,38 @@ test("reopens a closed tab with the last complete list and respects manual scrol
   expect(requests).toBe(2);
 });
 
-test("keeps the same boundary on a delayed manual reload, then aligns a new one on page three", async ({
+test("a reload advances to the unchanged head only after all feeds succeed", async ({
+  page,
+}) => {
+  const ids = [...Array.from({ length: 12 }, (_, i) => String(i)), "A"];
+  let partial = false;
+  let requests = 0;
+  await page.addInitScript((k) => {
+    if (!localStorage.getItem(k)) localStorage.setItem(k, "A");
+  }, key);
+  await page.route("**/api/feed", (route) => {
+    requests++;
+    if (partial && route.request().postDataJSON().feed === savedFeeds[1].url)
+      return route.fulfill({ status: 502 });
+    return route.fulfill({ json: ordered(ids.map(headline)) });
+  });
+  await page.goto("/");
+  await expectBottom(page);
+  partial = true;
+  await page.reload();
+  await expect(page.getByText("取得できなかった配信元")).toBeVisible();
+  await expectBoundary(page, "A");
+  partial = false;
+  for (let i = 0; i < 2; i++) {
+    await page.reload();
+    await expect(page.locator(".refresh-indicator")).toBeHidden();
+    await expectBoundary(page, "0");
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  }
+  expect(requests).toBe(8);
+});
+
+test("keeps the boundary on a discarded tab restore, then aligns a new one on page three", async ({
   page,
 }) => {
   await page.clock.setFixedTime(new Date("2026-12-09T04:00:00Z"));
@@ -581,6 +611,11 @@ test("keeps the same boundary on a delayed manual reload, then aligns a new one 
       .first()
       .evaluate((row) => row.getBoundingClientRect().top + scrollY);
   const before = await firstTop();
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("restored")) return;
+    sessionStorage.setItem("restored", "yes");
+    Object.defineProperty(document, "wasDiscarded", { value: true });
+  });
   await page.clock.setFixedTime(new Date("2026-12-09T06:00:00Z"));
   await page.reload();
   const tab = page.getByRole("link", { name: "記事一覧", exact: true });
@@ -696,7 +731,7 @@ test("keeps a small marker beyond 24 hours, then prefers a corrected ID on a lat
   await expectBottom(reopened);
   expect(requests).toBe(2);
   items.push(timed("b", -100));
-  await reopened.reload();
+  await reopened.goto("/?revisit");
   await expectBoundary(reopened, "b");
   await expect(reopened.getByText(label)).toBeInViewport();
   await expect(reopened.getByText(estimate)).toHaveCount(0);
