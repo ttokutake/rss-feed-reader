@@ -79,7 +79,7 @@ test("remembers the list head across scrolling and article navigation, then adva
   await page.reload();
   await expect(page.getByText("見出し Z")).toBeVisible();
   await expect.poll(() => saved(page)).toBe("Z");
-  await expect(page.getByText("更新中…")).toHaveCount(0);
+  await expect(page.locator(".refresh-indicator")).toBeHidden();
   await expectBoundary(page, "X");
 });
 
@@ -479,7 +479,7 @@ test("keeps a visible boundary through tab suspension, expired reload and failur
   await expectBottom(page);
   expect(requests).toBe(2);
   await page.reload();
-  await expect(page.getByText("更新中…")).toBeVisible();
+  await expect(page.locator(".refresh-indicator")).toBeVisible();
   await expectBoundary(page, "A");
   await expectBottom(page);
   resume();
@@ -531,7 +531,7 @@ test("reopens a closed tab with the last complete list and respects manual scrol
     return route.fulfill({ json: ordered(["new", ...ids].map(headline)) });
   });
   await reopened.goto("/");
-  await expect(reopened.getByText("更新中…")).toBeVisible();
+  await expect(reopened.locator(".refresh-indicator")).toBeVisible();
   await expectBoundary(reopened, "A");
   await expectBottom(reopened);
   const top = () =>
@@ -575,12 +575,21 @@ test("keeps the same boundary on a delayed manual reload, then aligns a new one 
   });
   await page.goto("/");
   await expectBottom(page);
+  const firstTop = () =>
+    page
+      .locator("[data-article]")
+      .first()
+      .evaluate((row) => row.getBoundingClientRect().top + scrollY);
+  const before = await firstTop();
   await page.clock.setFixedTime(new Date("2026-12-09T06:00:00Z"));
   await page.reload();
-  await expect(page.getByText("更新中…")).toBeVisible();
+  const tab = page.getByRole("link", { name: "記事一覧", exact: true });
+  await expect(tab.locator(".refresh-indicator")).toBeInViewport();
+  await expect(page.getByText("記事を更新中…")).toHaveRole("status");
+  expect(await firstTop()).toBe(before);
   await expectBottom(page);
   release();
-  await expect(page.getByText("更新中…")).toHaveCount(0);
+  await expect(page.locator(".refresh-indicator")).toBeHidden();
   await expectBoundary(page, "A");
   await expectBottom(page);
   expect(await saved(page)).toBe("0");
