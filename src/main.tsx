@@ -28,6 +28,15 @@ import {
 } from "./translation";
 import "./style.css";
 
+// Capture the initial navigation before tab switches or article navigation.
+const [navigation] = performance.getEntriesByType("navigation");
+const listReload =
+  (navigation as PerformanceNavigationTiming | undefined)?.type === "reload" &&
+  !("wasDiscarded" in document && document.wasDiscarded) &&
+  document.visibilityState === "visible" &&
+  location.hash !== "#feeds" &&
+  !historyArticle();
+
 function useNews(
   scope: string,
   refreshOnMount: boolean,
@@ -85,6 +94,7 @@ function useNews(
             cached.current,
             ordered,
             isComplete(page),
+            listReload && attempt === 0,
           ),
         };
       },
@@ -497,12 +507,13 @@ function NewsView({
   useLayoutEffect(() => {
     if (news.value && save) save(news.value);
   }, [news.value, save]);
-  const marker =
+  const boundary =
     after || !previous
       ? previous
-      : (news.value?.approximate ?? news.value?.boundary ?? previous);
+      : (news.value?.approximate ??
+        news.value?.boundary ??
+        (items?.[0]?.id === previous ? null : previous));
   const approximate = after ? estimated : Boolean(news.value?.approximate);
-  const boundary = after || items?.[0]?.id !== marker ? marker : null;
   const found = boundary && items?.some((item) => item.id === boundary);
   const card = useRef<HTMLLIElement>(null);
   const stop = alignment?.stop;
