@@ -510,9 +510,11 @@ function NewsView({
   const boundary =
     after || !previous
       ? previous
-      : (news.value?.approximate ??
-        news.value?.boundary ??
-        (items?.[0]?.id === previous ? null : previous));
+      : news.value?.boundaryHidden
+        ? null
+        : (news.value?.approximate ??
+          news.value?.boundary ??
+          (items?.[0]?.id === previous ? null : previous));
   const approximate = after ? estimated : Boolean(news.value?.approximate);
   const found = boundary && items?.some((item) => item.id === boundary);
   const card = useRef<HTMLLIElement>(null);

@@ -98,7 +98,8 @@ test("uses the same time and ID order after deduplication and keeps the original
   ).toMatchObject({ approximate: "late" });
   expect(locate([...around, entry("b", "2025-02-01T00:00:00.000Z")])).toEqual({
     boundary: "b",
-    boundaryTime: "2025-02-01T00:00:00.000Z",
+    boundaryTime: time,
+    approximate: "a",
   });
   expect(
     locate([
@@ -121,9 +122,18 @@ test("requires both sides, reliable dates, the same subscription set and all fee
   }
   expect(locate(around, "elsewhere")).not.toHaveProperty("approximate");
   expect(locate(around, "feed", false)).not.toHaveProperty("approximate");
-  expect(locate([...around, entry("b", "")], "feed", false)).toEqual({
-    boundary: "b",
-  });
+  for (const moved of [
+    "",
+    "invalid",
+    "2999-01-01T00:00:00.000Z",
+    around[0].publishedAt,
+  ]) {
+    expect(locate([...around, entry("b", moved)], "feed", false)).toEqual({
+      boundary: "b",
+      boundaryTime: time,
+      boundaryHidden: true,
+    });
+  }
   saveSubscriptions([]);
   expect(locate(around)).not.toHaveProperty("approximate");
   for (const invalid of [
@@ -170,4 +180,33 @@ test("upgrades an ID only from the matching article, ignoring corrupt or mismatc
   saveHead("feed", prior);
   expect(readHead()).toBe("b");
   expect(locate(around)).toEqual({ boundary: "b" });
+});
+
+test("republishing a URL cannot move the saved time or invent a missing boundary", () => {
+  saveHead("feed", prior);
+  const reissue = entry("b", "2025-03-03T00:00:00.000Z");
+  const recent = [reissue, around[0]];
+  for (const items of [
+    recent,
+    [...recent, around[3]],
+    [entry("b", "2025-02-01T00:00:00.000Z")],
+  ]) {
+    expect(locate(items)).toEqual({
+      boundary: "b",
+      boundaryTime: time,
+      boundaryHidden: true,
+    });
+  }
+  // A late arrival can bracket the original time on the next visit.
+  saveHead("feed", { items: recent, unavailable: [], ...locate(recent) });
+  const dated = [...recent, around[1], around[2]];
+  expect(locate(dated)).toEqual({
+    boundary: "b",
+    boundaryTime: time,
+    approximate: "a",
+  });
+  expect(listBoundary("feed", "b", undefined, dated, true, true)).toEqual({
+    boundary: "b",
+    boundaryTime: reissue.publishedAt,
+  });
 });

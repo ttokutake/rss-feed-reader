@@ -5,6 +5,7 @@ export type ReaderPage = News & {
   snapshotId?: string;
   boundary?: string | null;
   boundaryTime?: string;
+  boundaryHidden?: boolean;
   approximate?: string;
 };
 
@@ -42,6 +43,8 @@ export function lastList(key: string): ReaderPage | undefined {
       (page.boundary == null || typeof page.boundary === "string") &&
       (page.approximate === undefined ||
         typeof page.approximate === "string") &&
+      (page.boundaryHidden === undefined ||
+        typeof page.boundaryHidden === "boolean") &&
       (page.boundaryTime === undefined ||
         typeof page.boundaryTime === "string") &&
       (page.nextCursor === undefined || typeof page.nextCursor === "string") &&

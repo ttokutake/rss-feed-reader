@@ -64,8 +64,8 @@ export function saveHead(key: string, page: ReaderPage) {
   }
 }
 
-// Search the whole ordered snapshot first. A corrected date may move the ID
-// to a later page. Never turn an incomplete fetch into an estimated boundary.
+// The same URL can be republished every day. Compare the saved publication
+// time first and use the ID only to break ties or recover a legacy marker.
 export function listBoundary(
   key: string,
   previous: string | null,
@@ -76,27 +76,38 @@ export function listBoundary(
 ) {
   if (!previous || !items.length) return {};
   const saved = readMarker(key, previous);
-  const keepBoundary = items[0].id === previous && !(reload && complete);
   const matchingPage = last?.items[0]?.id === previous ? last : undefined;
+  // Do not reuse a cached date that saveHead rejected (e.g. a future date).
+  const headTime = saved
+    ? saved.publishedAt
+    : matchingPage?.items[0].publishedAt;
+  const keepBoundary =
+    !(reload && complete) &&
+    items[0].id === previous &&
+    (!validTime(headTime) || items[0].publishedAt === headTime);
   const boundary = keepBoundary ? (saved ?? matchingPage)?.boundary : previous;
   if (!boundary) return {};
-  const exact = items.find((item) => item.id === boundary);
-  let time = keepBoundary ? saved?.boundaryTime : saved?.publishedAt;
-  if (exact) time = exact.publishedAt;
-  // Only upgrade a bare ID. A known marker with no time rejected that date.
-  else if (!saved)
-    time = last?.items.find((item) => item.id === boundary)?.publishedAt;
+
+  let time = keepBoundary ? (saved ?? matchingPage)?.boundaryTime : headTime;
+  const match = items.find((item) => item.id === boundary);
+  if (!saved && !time)
+    time =
+      last?.items.find((item) => item.id === boundary)?.publishedAt ??
+      match?.publishedAt;
   if (!validTime(time)) return { boundary };
   const result = { boundary, boundaryTime: time };
-  if (exact || !complete) return result;
+  if (match?.publishedAt === time) return result;
 
   const point = cursor({ id: boundary, publishedAt: time });
   const index = firstAfter(items, point);
   if (
-    index <= 0 ||
-    !validTime(items[index - 1].publishedAt) ||
-    !validTime(items[index].publishedAt)
+    complete &&
+    index > 0 &&
+    validTime(items[index - 1].publishedAt) &&
+    validTime(items[index].publishedAt)
   )
-    return result;
-  return { ...result, approximate: items[index].id };
+    return { ...result, approximate: items[index].id };
+
+  // Keep the original marker for a later visit, but never show the moved ID.
+  return match ? { ...result, boundaryHidden: true } : result;
 }
