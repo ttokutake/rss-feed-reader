@@ -176,7 +176,7 @@ test("manages subscriptions separately, preserves the previous head, deduplicate
   await page.getByRole("button", { name: "登録", exact: true }).tap();
   await expect(page.locator(".feeds li")).toHaveCount(2);
   await page.getByRole("link", { name: "記事一覧" }).tap();
-  await expect(page.getByText("ここから前回の一覧")).toBeVisible();
+  await expect(page.getByText("前回ここまで")).toBeVisible();
   await expect
     .poll(() =>
       page.evaluate(() => localStorage.getItem("rss-feed-reader:list-head")),
