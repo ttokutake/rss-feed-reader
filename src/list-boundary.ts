@@ -89,13 +89,23 @@ export function listBoundary(
   if (!boundary) return {};
 
   let time = keepBoundary ? (saved ?? matchingPage)?.boundaryTime : headTime;
-  const match = items.find((item) => item.id === boundary);
   if (!saved && !time)
     time =
       last?.items.find((item) => item.id === boundary)?.publishedAt ??
-      match?.publishedAt;
+      items.find((item) => item.id === boundary)?.publishedAt;
+  return locateBoundary(boundary, time, items, complete);
+}
+
+export function locateBoundary(
+  boundary: string | null | undefined,
+  time: unknown,
+  items: Headline[],
+  complete: boolean,
+) {
+  if (!boundary) return {};
   if (!validTime(time)) return { boundary };
   const result = { boundary, boundaryTime: time };
+  const match = items.find((item) => item.id === boundary);
   if (match?.publishedAt === time) return result;
 
   const point = cursor({ id: boundary, publishedAt: time });

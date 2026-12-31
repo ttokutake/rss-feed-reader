@@ -781,3 +781,56 @@ test("a daily reissue with the same URL cannot move yesterday's boundary", async
   await expectBoundary(page, "new");
   expect(requests).toBe(12);
 });
+
+test("keeps the displayed boundary on feed tab refreshes until a real reload", async ({
+  page,
+}) => {
+  let requests = 0;
+  const items = [timed("wiretap"), timed("old", -60)];
+  await page.route("**/api/feed", (route) => {
+    requests++;
+    return route.fulfill({ json: { items } });
+  });
+  await page.goto("/");
+  await expect.poll(() => saved(page)).toBe("wiretap");
+  await page.reload();
+  await expectBoundary(page, "wiretap");
+  const marker = () =>
+    page.evaluate(() => localStorage.getItem("rss-feed-reader:list-time:v1"));
+  const original = await marker();
+  const start = await page.evaluate(() => Date.now());
+
+  async function switchTabs(minutes: number, expected: number) {
+    await page.getByRole("link", { name: "フィード管理" }).click();
+    await expect(page.getByRole("textbox")).toBeVisible();
+    await page.evaluate(
+      (now) => {
+        Date.now = () => now;
+      },
+      start + minutes * 60_000,
+    );
+    await page.getByRole("link", { name: "記事一覧" }).click();
+    await expect(page.locator('.headlines[aria-busy="false"]')).toBeVisible();
+    expect(requests).toBe(expected);
+    expect(await marker()).toBe(original);
+  }
+
+  await switchTabs(1, 4);
+  await expectBoundary(page, "wiretap");
+  await switchTabs(16, 6);
+  await expectBoundary(page, "wiretap");
+  items.unshift(timed("new", 60));
+  await switchTabs(32, 8);
+  await expectBoundary(page, "wiretap");
+  items[1] = timed("wiretap", 86400);
+  await switchTabs(48, 10);
+  await expectBoundary(page, "old");
+  await switchTabs(49, 10);
+  await expectBoundary(page, "old");
+  await page.reload();
+  await expect.poll(marker).not.toBe(original);
+  await expectBoundary(page, "old");
+  await page.reload();
+  await expectBoundary(page, "wiretap");
+  expect(requests).toBe(14);
+});
