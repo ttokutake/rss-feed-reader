@@ -12,7 +12,12 @@ import { createRoot } from "react-dom/client";
 import { loadCached } from "./cache";
 import { FeedManager } from "./FeedManager";
 import { lastList, type ReaderPage, saveLastList } from "./last-list";
-import { listBoundary, readHead, saveHead } from "./list-boundary";
+import {
+  listBoundary,
+  locateBoundary,
+  readHead,
+  saveHead,
+} from "./list-boundary";
 import { type Headline, NEWS_TTL, type News } from "./news";
 import {
   createReader,
@@ -37,14 +42,17 @@ const listReload =
   location.hash !== "#feeds" &&
   !historyArticle();
 
+type ViewBoundary = Pick<ReaderPage, "boundary" | "boundaryTime">;
+
 function useNews(
   scope: string,
-  refreshOnMount: boolean,
+  retained: ViewBoundary | undefined,
   load: (retry: boolean) => Promise<{ page: ReaderPage; ordered: Headline[] }>,
   snapshotId?: string,
   previous: string | null = null,
   after?: string,
 ) {
+  const refreshOnMount = !after && !retained;
   const key = `${scope}|${after ?? ""}`;
   const [value, setValue] = useState(() =>
     refreshOnMount ? lastList(key) : undefined,
@@ -69,7 +77,7 @@ function useNews(
 
   const refresh = useRef(refreshOnMount);
   const cached = useRef(value);
-  const initialHead = useRef(previous);
+  const initial = useRef({ previous, retained });
   useLayoutEffect(() => {
     let active = true;
     function keepPosition() {
@@ -85,18 +93,25 @@ function useNews(
       NEWS_TTL,
       async () => {
         const { page, ordered } = await load(attempt > 0);
-        if (!refresh.current) return page;
-        return {
-          ...page,
-          ...listBoundary(
-            scope,
-            initialHead.current,
-            cached.current,
-            ordered,
-            isComplete(page),
-            listReload && attempt === 0,
-          ),
-        };
+        if (after) return page;
+        const { previous, retained } = initial.current;
+        const complete = isComplete(page);
+        const marker = retained
+          ? locateBoundary(
+              retained.boundary,
+              retained.boundaryTime,
+              ordered,
+              complete,
+            )
+          : listBoundary(
+              scope,
+              previous,
+              cached.current,
+              ordered,
+              complete,
+              listReload && attempt === 0,
+            );
+        return { ...page, ...marker };
       },
       (data, state) => {
         if (!active || (state === "stale" && !data.items.length)) return;
@@ -117,7 +132,7 @@ function useNews(
     return () => {
       active = false;
     };
-  }, [key, scope, attempt, load, snapshotId]);
+  }, [key, scope, attempt, load, snapshotId, after]);
 
   return {
     headlines,
@@ -459,6 +474,7 @@ function NewsView({
   alignment,
   previous,
   onHead,
+  retained,
   after,
   snapshotId,
   open,
@@ -468,6 +484,7 @@ function NewsView({
   previous: string | null;
   list?: ListRequest;
   onHead?: (page: ReaderPage) => void;
+  retained?: ViewBoundary;
   after?: string;
   snapshotId?: string;
   open: (item: Headline) => void;
@@ -480,14 +497,7 @@ function NewsView({
     () => (retry: boolean) => reader.load(after, retry, snapshotId),
     [reader, after, snapshotId],
   );
-  const news = useNews(
-    reader.key,
-    Boolean(onHead),
-    load,
-    snapshotId,
-    previous,
-    after,
-  );
+  const news = useNews(reader.key, retained, load, snapshotId, previous, after);
   useEffect(() => {
     if (after) return;
     if (news.status === "error") onFailures(feeds.map((f) => f.url));
@@ -616,7 +626,8 @@ function App() {
   const reader = useMemo(() => createReader(feeds), [feeds]);
   // 一部の取得に失敗しても境界は復元できるが、境界を進めるのは全件取得に成功したときだけ。
   const [previous, setPrevious] = useState(readHead);
-  const [headSaved, setHeadSaved] = useState(false);
+  // 管理タブから戻ったときは、次回用に保存した先頭ではなく、表示中の境界を使う。
+  const [retained, setRetained] = useState<ViewBoundary>();
   function rememberHead(page: ReaderPage) {
     try {
       // 別のタブが先に保存した先頭記事や購読先の組み合わせが異なる場合は上書きしない。
@@ -627,10 +638,10 @@ function App() {
         saveHead(reader.key, page);
         saveLastList(`${reader.key}|`, page);
       }
+      setRetained({ boundary: page.boundary, boundaryTime: page.boundaryTime });
     } catch {
-      setPrevious(null);
+      setRetained({});
     }
-    setHeadSaved(true);
   }
   const canTranslate = useTranslationAvailable();
   const [showOriginal, setShowOriginal] = useState(false);
@@ -690,7 +701,7 @@ function App() {
               alignment?.stop();
               setFeeds(next);
               setPrevious(readHead());
-              setHeadSaved(false);
+              setRetained(undefined);
               setFailed((current) =>
                 current.filter((url) => next.some((f) => f.url === url)),
               );
@@ -708,9 +719,10 @@ function App() {
           >
             <NewsView
               key={reader.key}
-              onHead={headSaved ? undefined : rememberHead}
+              onHead={retained ? undefined : rememberHead}
+              retained={retained}
               alignment={alignment}
-              previous={previous}
+              previous={retained ? (retained.boundary ?? null) : previous}
               open={openArticle}
               translate={canTranslate && !showOriginal}
             />
