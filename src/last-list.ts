@@ -27,7 +27,7 @@ function valid(item: Headline) {
   );
 }
 
-// Only a display fallback. It must never satisfy the initial feed request.
+// 表示を補うためだけに使い、初回のフィード取得は省略しない。
 export function lastList(key: string): ReaderPage | undefined {
   try {
     const raw = localStorage.getItem(storageKey);
@@ -57,7 +57,7 @@ export function lastList(key: string): ReaderPage | undefined {
     )
       return page;
   } catch {
-    // Ignore corrupt entries and unavailable storage.
+    // データが壊れている場合やストレージが使えない場合は読み飛ばす。
   }
 }
 
@@ -65,7 +65,7 @@ export function clearLastList() {
   try {
     localStorage.removeItem(storageKey);
   } catch {
-    // The subscription key still prevents cross-list reuse.
+    // 購読キーの照合で、別の一覧への流用は引き続き防げる。
   }
 }
 
@@ -75,7 +75,7 @@ export function saveLastList(key: string, page: ReaderPage) {
     if (raw.length <= maxLength) localStorage.setItem(storageKey, raw);
     else clearLastList();
   } catch {
-    // Give the subscription list and reading marker priority over this backup.
+    // このバックアップよりも購読一覧と前回の目印の保存を優先する。
     clearLastList();
   }
 }

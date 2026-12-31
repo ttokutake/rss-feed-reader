@@ -34,7 +34,7 @@ export async function fetchPublic(url: URL, signal: AbortSignal) {
   signal.throwIfAborted();
   if (!addresses.length || addresses.some((a) => isBlockedIPv4(a.address)))
     throw new Error("No public address");
-  // Do not resolve the hostname a second time. Keep TLS verification on it.
+  // DNS の再問い合わせを避け、TLS の検証には元のホスト名を使う。
   const response = await new Promise<IncomingMessage>((resolve, reject) => {
     get(
       url,

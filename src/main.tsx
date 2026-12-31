@@ -28,7 +28,7 @@ import {
 } from "./translation";
 import "./style.css";
 
-// Capture the initial navigation before tab switches or article navigation.
+// タブの切り替えや記事への移動の前に、初回のナビゲーション情報を記録する。
 const [navigation] = performance.getEntriesByType("navigation");
 const listReload =
   (navigation as PerformanceNavigationTiming | undefined)?.type === "reload" &&
@@ -326,7 +326,7 @@ function ArticleView({ item }: { item: Headline }) {
 const isComplete = (news: News) =>
   news.items.length > 0 && news.unavailable.length === 0;
 
-// Limit initial loading to three pages including the first one.
+// 初回の読み込みは先頭ページを含めて3ページまでに制限する。
 const initialPages = 3;
 type Alignment = {
   preview: { current: { row: HTMLElement; bottom: number } | undefined };
@@ -335,7 +335,7 @@ type Alignment = {
 };
 
 function useInitialAlignment() {
-  // A discarded tab can reload in the background with a zero-sized viewport.
+  // 破棄されたタブがバックグラウンドで再読み込みされると、表示領域のサイズがゼロのことがある。
   const [ready, setReady] = useState(() => window.innerHeight > 0);
   const [active, setActive] = useState(true);
   const preview = useRef<{ row: HTMLElement; bottom: number } | undefined>(
@@ -358,9 +358,9 @@ function useInitialAlignment() {
     window.addEventListener(
       "scroll",
       () => {
-        // Browser scroll anchoring may keep the preview in place as controls load.
+        // 操作部の読み込み中も、ブラウザのスクロールアンカリングでプレビューの位置が保たれることがある。
         const saved = preview.current;
-        // Replacing the preview can queue a layout scroll while page 2 or 3 mounts.
+        // プレビューの差し替えに伴うスクロールイベントが、2ページ目や3ページ目の描画中に届くことがある。
         if (saved && !saved.row.isConnected) return;
         if (
           !saved ||
@@ -614,12 +614,12 @@ function App() {
   const [failed, setFailed] = useState<string[]>([]);
   const [manage, setManage] = useState(() => location.hash === "#feeds");
   const reader = useMemo(() => createReader(feeds), [feeds]);
-  // Partial lists can restore the boundary, but only a complete list advances it.
+  // 一部の取得に失敗しても境界は復元できるが、境界を進めるのは全件取得に成功したときだけ。
   const [previous, setPrevious] = useState(readHead);
   const [headSaved, setHeadSaved] = useState(false);
   function rememberHead(page: ReaderPage) {
     try {
-      // Don't overwrite a different head or subscription set saved by a faster tab.
+      // 別のタブが先に保存した先頭記事や購読先の組み合わせが異なる場合は上書きしない。
       if (
         readHead() === previous &&
         subscriptionKey(subscriptions()) === reader.key

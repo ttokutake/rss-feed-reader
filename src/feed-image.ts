@@ -8,7 +8,7 @@ function imageUrl(value: string, base: string) {
   try {
     return webUrl(value, base, 2048).href;
   } catch {
-    // An invalid image must not hide its article.
+    // 画像が無効でも記事は表示する。
   }
 }
 
@@ -40,7 +40,7 @@ export function mediaImage(tag: SaxesTagNS, base: string) {
   if (url) return { url, thumbnail, width: width || 0 };
 }
 
-// Inspect only quoted image attributes, without creating a DOM from feed HTML.
+// フィードの HTML から DOM を作らず、引用符で囲まれた画像の属性値だけを調べる。
 export function embeddedImage(html: string | undefined, base: string) {
   if (!html) return;
   for (const [tag] of html.matchAll(/<img\b[^<>]{1,4096}>/gi)) {

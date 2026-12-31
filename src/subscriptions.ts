@@ -17,7 +17,7 @@ export const maxFeeds = 20;
 
 export function subscriptions(): Subscription[] {
   try {
-    // A saved empty array also takes priority over pre-rename subscriptions.
+    // 保存済みの配列が空でも、改名前の購読情報より優先する。
     const raw =
       localStorage.getItem(storageKey) ??
       localStorage.getItem("basketball-news:subscriptions:v1");
@@ -36,7 +36,7 @@ export function subscriptions(): Subscription[] {
     )
       return data;
   } catch {
-    // Never infer subscriptions from missing or unreadable storage.
+    // 保存データがない場合や読み取れない場合は、購読先を推測しない。
   }
   return [];
 }
@@ -55,8 +55,8 @@ async function loadFeed(url: string, refresh = false) {
   recent.delete(url);
   const result = await readFeed(url).catch(
     async (error): Promise<FeedResult> => {
-      // The browser cannot distinguish CORS from some connection failures.
-      // Never relay a readable HTTP denial, invalid XML, timeout or offline request.
+      // ブラウザでは CORS による拒否と一部の接続失敗を区別できない。
+      // HTTP の拒否応答を読めた場合や、XML 不正、タイムアウト、オフラインの場合は中継しない。
       if (
         !(error instanceof BrowserNetworkError) ||
         url === cbsFeed ||
@@ -115,7 +115,7 @@ export function createReader(feeds: Subscription[]) {
   return {
     key: subscriptionKey(feeds),
     async load(after?: string, retry = false, parentId?: string) {
-      // Only the first page can start a refresh, including retries from below.
+      // 続きのページで再試行した場合も、一覧の更新は必ず1ページ目から始める。
       if (!after)
         snapshot = combined(feeds, retry).then((news) => ({
           ...newsSnapshot(news.items, news.unavailable),

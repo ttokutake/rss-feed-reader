@@ -5,7 +5,7 @@ import { defineConfig } from "vitest/config";
 import { fetchPublic } from "./server/local-upstream.ts";
 import { relay } from "./server/worker.ts";
 
-// Loopback-only equivalent of the per-client Worker budget.
+// ループバック接続に限り、Worker のクライアント単位の制限と同じ回数制限を設ける。
 let starts: number[] = [];
 async function localLimit() {
   const now = Date.now();
@@ -15,7 +15,7 @@ async function localLimit() {
   return true;
 }
 
-// Keep Vite from answering preflight requests on behalf of the relay.
+// 中継処理に代わって Vite がプリフライトリクエストに応答するのを防ぐ。
 const serveApi: Connect.NextHandleFunction = (request, response, next) => {
   if (!request.url?.startsWith("/api/")) return next();
   const host = request.headers.host ?? "";

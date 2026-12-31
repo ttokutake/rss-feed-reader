@@ -1,4 +1,4 @@
-// URL normalizes alternate IPv4 spellings before the DNS-name check.
+// DNS 名を検査する前に、URL が IPv4 の別表記を正規化する。
 export function webUrl(input: string, base?: string, maxUrlLength = 1024) {
   if (input.length > maxUrlLength || /[\\\p{Cc}]/u.test(input))
     throw new Error("URL");

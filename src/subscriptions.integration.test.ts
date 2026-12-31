@@ -30,7 +30,7 @@ function rss(name: string) {
     (_, i) =>
       `<item><title>${name}${i}</title><link>${link(name + i)}</link></item>`,
   );
-  // Two feeds share a dated story. The newer copy comes from b.
+  // 日付のある記事が2つのフィードで重複し、b のほうが新しい。
   const day = name === "a" ? "01" : "02";
   if (name === "a" || name === "b")
     items.push(
@@ -41,7 +41,7 @@ function rss(name: string) {
   });
 }
 
-// Four feeds exceed the three concurrent readers. Exercise every outage pattern.
+// 同時取得の上限3件を超える4つのフィードで、取得失敗の全パターンを試す。
 const feeds = ["a", "b", "c", "d"].map((title) => ({
   title,
   url: `https://feeds.example.org/${title}`,
@@ -64,7 +64,7 @@ for (let mask = 0; mask < 2 ** feeds.length; mask++) {
     if (!active.length) {
       await expect(first).rejects.toThrow("Feeds unavailable");
     } else {
-      // The shared story comes first, then undated IDs in descending order.
+      // 共通の記事を先頭に置き、続く日付のない記事は ID の降順に並べる。
       const expected = [...active]
         .reverse()
         .flatMap((name) => [..."9876543210"].map((n) => name + n));

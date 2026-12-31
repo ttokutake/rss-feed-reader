@@ -197,7 +197,7 @@ test("republishing a URL cannot move the saved time or invent a missing boundary
       boundaryHidden: true,
     });
   }
-  // A late arrival can bracket the original time on the next visit.
+  // 遅れて届いた記事によって、次回の表示時に元の配信時刻を前後の記事で挟めることがある。
   saveHead("feed", { items: recent, unavailable: [], ...locate(recent) });
   const dated = [...recent, around[1], around[2]];
   expect(locate(dated)).toEqual({

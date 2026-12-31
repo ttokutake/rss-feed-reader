@@ -1,10 +1,10 @@
-// Only plain text leaves this function. Render through React text nodes,
-// never interpret the extracted text as markup or follow embedded links.
+// この関数はプレーンテキストだけを返す。React のテキストノードとして表示し、
+// 抽出した文字列をマークアップとして解釈したり、埋め込みリンクをたどったりしない。
 export function feedText(raw: string | undefined, limit: number) {
   if (!raw) return "";
   let hidden = "";
   const parts: string[] = [];
-  // Bound scanning even when a publisher supplies a very long article.
+  // 配信元の記事が非常に長い場合も、走査する範囲を制限する。
   for (const [token] of raw.slice(0, 32768).matchAll(/<[^>]*>?|[^<]+/g)) {
     if (!token.startsWith("<")) {
       if (!hidden) parts.push(token);
