@@ -16,7 +16,7 @@ export function readHead() {
   }
 }
 
-// A missing, malformed or future date can never justify a day/time estimate.
+// 日時が欠けている場合や、形式が不正な場合、未来を指す場合は境界の推定に使わない。
 function validTime(time: unknown): time is string {
   if (typeof time !== "string" || time.length !== 24) return false;
   const ms = Date.parse(time);
@@ -33,7 +33,7 @@ function readMarker(key: string, id: string) {
         boundaryTime: record.boundaryTime as unknown,
       };
   } catch {
-    // Older readers only store the article ID.
+    // 旧版では記事 ID だけを保存していた。
   }
 }
 
@@ -41,7 +41,7 @@ export function clearMarker() {
   try {
     localStorage.removeItem(markerKey);
   } catch {
-    // A different subscription key never matches.
+    // 購読キーが異なる記録は照合時に除外される。
   }
 }
 
@@ -64,8 +64,8 @@ export function saveHead(key: string, page: ReaderPage) {
   }
 }
 
-// The same URL can be republished every day. Compare the saved publication
-// time first and use the ID only to break ties or recover a legacy marker.
+// 同じ URL の記事が毎日再配信されることがあるため、まず保存した配信時刻を比較する。
+// ID は同時刻の記事の順序を決める場合と、旧形式の目印を復元する場合だけ使う。
 export function listBoundary(
   key: string,
   previous: string | null,
@@ -77,7 +77,7 @@ export function listBoundary(
   if (!previous || !items.length) return {};
   const saved = readMarker(key, previous);
   const matchingPage = last?.items[0]?.id === previous ? last : undefined;
-  // Do not reuse a cached date that saveHead rejected (e.g. a future date).
+  // 未来の日時など、saveHead が保存を見送った日時をキャッシュから再利用しない。
   const headTime = saved
     ? saved.publishedAt
     : matchingPage?.items[0].publishedAt;
@@ -108,6 +108,6 @@ export function listBoundary(
   )
     return { ...result, approximate: items[index].id };
 
-  // Keep the original marker for a later visit, but never show the moved ID.
+  // 次回のために元の目印を残し、位置が変わった ID の記事には目印を表示しない。
   return match ? { ...result, boundaryHidden: true } : result;
 }

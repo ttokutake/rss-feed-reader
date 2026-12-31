@@ -30,7 +30,7 @@ async function expectBoundary(page: Page, id: string) {
   await expect(page.getByRole("button", { name: /前回/ })).toHaveCount(0);
 }
 
-// Prepending new stories must not rewrite the dates of the existing ones.
+// 新着記事を先頭に追加しても、既存記事の日時は変えない。
 function timeline(ids: string[]) {
   return { items: ids.map((id, i) => timed(id, ids.length - i)) };
 }
@@ -147,7 +147,7 @@ for (const interrupt of [false, true]) {
       });
       await page.goto("/");
       if (interrupt) {
-        // Keep the cached first page visible until the user has scrolled.
+        // ユーザーがスクロールするまで、キャッシュした1ページ目を表示しておく。
         await expectBoundary(page, "A");
         await expectBottom(page);
         expect(requests).toBe(2);
@@ -407,7 +407,7 @@ test("retrying an uncached continuation refreshes the entire list", async ({
     if (phase === "offline") return route.fulfill({ status: 502 });
     const second = route.request().postDataJSON().feed === savedFeeds[1].url;
     const { items } = ordered(ids.map(headline));
-    // The former last item of page one now sorts after all the others.
+    // 並べ替えると、元の1ページ目の末尾の記事が全記事の最後に移る。
     if (phase === "recovered") items[19].publishedAt = "2026-12-08T00:00:00Z";
     return route.fulfill({
       json: { items: second ? items.slice(24) : items.slice(0, 24) },
@@ -441,7 +441,7 @@ test("retrying an uncached continuation refreshes the entire list", async ({
   expect(requests).toBe(6);
   expect(await saved(page)).toBe("0");
 
-  // Both saved pages must belong to the recovered list.
+  // 保存済みの2ページはどちらも復旧後の同じ一覧に属していること。
   phase = "offline";
   await page.reload();
   await expect(page.getByText("前回の記事を表示しています")).toBeVisible();
@@ -492,7 +492,7 @@ test("keeps a visible boundary through tab suspension, expired reload and failur
   await expectBottom(page);
   expect(await saved(page)).toBe("0");
   expect(requests).toBe(4);
-  // An empty response must not replace the last useful list on disk.
+  // 空の応答で、端末に保存した直近の有効な一覧を上書きしない。
   await page.route(
     "**/api/feed",
     (route) => route.fulfill({ json: ordered([]) }),
@@ -636,8 +636,8 @@ test("keeps the boundary on a discarded tab restore, then aligns a new one on pa
 
   ids.unshift(...Array.from({ length: 48 }, (_, i) => `new-${i}`));
   await page.clock.setFixedTime(new Date("2026-12-09T10:00:00Z"));
-  // Deliver the browser's pending layout scroll after the preview row is removed,
-  // before the next page mounts. No wheel, touch or keyboard input.
+  // プレビュー行の削除後、次のページの描画前に、レイアウト変更に伴う
+  // 未処理のスクロールイベントを発火させる。ホイール、タッチ、キーボードの入力はない。
   await page.addInitScript(() => {
     const observer = new MutationObserver(() => {
       if (!document.querySelector('[data-article="new-0"]')) return;
@@ -684,7 +684,7 @@ test("uses a cached ID-only head for a tie only after a missing feed recovers", 
   });
   await page.goto("/");
   await expect.poll(() => saved(page)).toBe("b");
-  // Existing v9 list and bare head before the time marker was introduced.
+  // 時刻の記録を導入する前の v9 の一覧と、ID だけの先頭記事の記録。
   await page.evaluate(() =>
     localStorage.removeItem("rss-feed-reader:list-time:v1"),
   );

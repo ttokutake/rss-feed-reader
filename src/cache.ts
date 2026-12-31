@@ -9,7 +9,7 @@ function read<T>(key: string): Entry<T> | undefined {
     if (entry && Number.isFinite(entry.savedAt) && "value" in entry)
       return entry;
   } catch {
-    // Storage can be unavailable or contain older data.
+    // ストレージが使えない場合や、古い形式のデータが残っている場合がある。
   }
 }
 
@@ -22,7 +22,7 @@ export async function loadCached<T>(
   forceRefresh = false,
   scope?: string,
 ): Promise<void> {
-  // Keep one storage slot per key, but never reuse another snapshot's page.
+  // キーごとに保存先は1つとし、別のスナップショットのページは再利用しない。
   const entry = read<T>(key);
   const cached = entry?.scope === scope ? entry : undefined;
   const age = cached ? Date.now() - cached.savedAt : Infinity;
@@ -43,7 +43,7 @@ export async function loadCached<T>(
               JSON.stringify({ savedAt: Date.now(), value, scope }),
             );
           } catch {
-            // A full or disabled storage must not prevent reading.
+            // ストレージが満杯でも無効でも、記事は読めるようにする。
           }
         }
         return value;

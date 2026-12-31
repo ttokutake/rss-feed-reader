@@ -54,7 +54,7 @@ export function FeedManager({
     return true;
   }
 
-  // The native close event can arrive after the next deletion starts.
+  // 次の削除を始めた後にブラウザの close イベントが届くことがある。
   function closeDialog() {
     setPending(undefined);
     dialog.current?.close();
@@ -141,7 +141,7 @@ export function FeedManager({
         return;
       }
       if (failed.length) {
-        // Number the remaining lines, so they match the editable text.
+        // 編集欄の内容と一致するよう、残った行に番号を振り直す。
         const summary = count
           ? `登録 ${count}件・未登録 ${failed.length}件\n`
           : "";

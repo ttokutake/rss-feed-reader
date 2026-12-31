@@ -15,8 +15,8 @@ const headers = {
 const requestLimit = 2048;
 const reject = (status: number) => new Response(null, { status, headers });
 
-// Cloudflare's global fetch blocks private DNS targets when connecting.
-// The local server supplies a separate, DNS-pinned HTTPS transport.
+// Cloudflare のグローバル fetch は接続時に DNS 解決先がプライベートアドレスなら遮断する。
+// ローカルサーバーでは別途、DNS で取得した IP アドレスに接続先を固定して HTTPS 通信を行う。
 async function upstream(url: URL, signal: AbortSignal) {
   return fetch(url.href, {
     method: "GET",

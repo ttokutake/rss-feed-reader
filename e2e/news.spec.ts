@@ -45,7 +45,7 @@ test("Wrangler points to the tested Worker and built site", () => {
   expect(realpathSync(join(assets.directory, "index.html"))).toBe(
     realpathSync("dist/index.html"),
   );
-  // /assets/* is immutable. Reserve it for Vite's versioned build outputs.
+  // /assets/* は immutable なので、Vite が生成するバージョン付きファイルだけを置く。
   expect(existsSync("public/assets")).toBe(false);
   for (const file of readdirSync(join(assets.directory, "assets")))
     expect(file).toMatch(/-[\w-]{8}\.[\w]+$/);

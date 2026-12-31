@@ -1,6 +1,6 @@
 import type { Source } from "./rss";
 
-// Legacy article IDs, categories and display names only. Not a relay allowlist.
+// 従来の記事 ID、カテゴリ、表示名の維持専用。中継の許可リストには使わない。
 export const sources: readonly Source[] = [
   {
     id: "basketballking-b-league",

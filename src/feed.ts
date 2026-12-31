@@ -14,7 +14,7 @@ export function feedUrl(input: string) {
   const value = input.trim();
   if (!/^https:\/\//i.test(value) || /\s/.test(value)) throw new Error("URL");
   const url = webUrl(value);
-  // Only common feed format options are accepted in the query string.
+  // クエリ文字列は一般的なフィード形式の指定だけを許可する。
   if (url.search && !/^\?(feed|format)=(rss2?|atom|xml)$/i.test(url.search))
     throw new Error("URL");
   return url.href;
@@ -32,7 +32,7 @@ export function parseSubscription(xml: string, source: string): FeedResult {
   let atom = false;
   let channel = false;
   let title = "";
-  // Preserve the former relay's article IDs and translation.
+  // 従来の中継時と同じ記事 ID と翻訳の挙動を保つ。
   const cbs = source === cbsFeed;
   let english = cbs;
   let entry:
@@ -247,7 +247,7 @@ export async function decodeFeed(
   const source = sources.find((s) => s.feedUrl === url);
   if (source) {
     result.title = `${source.publisher} · ${source.league}`;
-    // If a relay publisher enables CORS, keep its categories and IDs.
+    // 中継していた配信元が CORS を有効にしても、従来のカテゴリと ID を維持する。
     let filtered = false;
     result.items = parseFeed(
       xml,

@@ -83,7 +83,7 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
       });
     }
     try {
-      // Only delay the indicator. create() needs the original user activation.
+      // 遅らせるのは表示だけ。create() は元のユーザー操作が有効なうちに呼び出す。
       const session = await api.create(
         automatic ? languages : { ...languages, monitor },
       );
