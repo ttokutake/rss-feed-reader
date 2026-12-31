@@ -399,7 +399,6 @@ function NextNewsPage({
   list,
   alignment,
   previous,
-  estimated,
   after,
   snapshotId,
   open,
@@ -407,7 +406,6 @@ function NextNewsPage({
 }: {
   alignment?: Alignment;
   previous: string | null;
-  estimated?: boolean;
   list: ListRequest;
   after: string;
   snapshotId?: string;
@@ -440,7 +438,6 @@ function NextNewsPage({
       list={list}
       alignment={alignment}
       previous={previous}
-      estimated={estimated}
       snapshotId={snapshotId}
       after={after}
       open={open}
@@ -461,7 +458,6 @@ function NewsView({
   list,
   alignment,
   previous,
-  estimated = false,
   onHead,
   after,
   snapshotId,
@@ -470,7 +466,6 @@ function NewsView({
 }: {
   alignment?: Alignment;
   previous: string | null;
-  estimated?: boolean;
   list?: ListRequest;
   onHead?: (page: ReaderPage) => void;
   after?: string;
@@ -515,7 +510,6 @@ function NewsView({
         : (news.value?.approximate ??
           news.value?.boundary ??
           (items?.[0]?.id === previous ? null : previous));
-  const approximate = after ? estimated : Boolean(news.value?.approximate);
   const found = boundary && items?.some((item) => item.id === boundary);
   const card = useRef<HTMLLIElement>(null);
   const stop = alignment?.stop;
@@ -573,11 +567,7 @@ function NewsView({
             data-article={item.id}
           >
             {item.id === boundary && (
-              <div className="list-boundary">
-                {approximate
-                  ? "前回の境界（配信時刻から推定）"
-                  : "ここから前回の一覧"}
-              </div>
+              <div className="list-boundary">前回ここまで</div>
             )}
             <button type="button" onClick={() => open(item)}>
               <HeadlineThumbnail
@@ -604,7 +594,6 @@ function NewsView({
               : undefined
           }
           previous={found ? null : boundary}
-          estimated={approximate}
           snapshotId={news.value?.snapshotId}
           after={next}
           open={open}

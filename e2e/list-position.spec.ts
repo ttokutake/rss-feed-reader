@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => {
   await withSavedFeeds(page, savedFeeds.slice(0, 2));
 });
 const key = "rss-feed-reader:list-head";
-const label = "ここから前回の一覧";
+const label = "前回ここまで";
 function headline(id: string) {
   return {
     id,
@@ -21,7 +21,7 @@ function headline(id: string) {
 const saved = (page: Page) =>
   page.evaluate((k) => localStorage.getItem(k), key);
 async function expectBoundary(page: Page, id: string) {
-  await expect(page.getByText(label)).toHaveCount(1);
+  await expect(page.locator(".list-boundary")).toHaveText([label]);
   await expect(
     page.locator(
       `[data-article="${id}"] > .list-boundary:first-child + button`,
@@ -654,7 +654,6 @@ test("keeps the boundary on a discarded tab restore, then aligns a new one on pa
   expect(requests).toBe(6);
 });
 
-const estimate = "前回の境界（配信時刻から推定）";
 const timed = (id: string, seconds = 0) => ({
   ...headline(id),
   publishedAt: new Date(Date.UTC(2025, 2, 1, 0, 0, seconds)).toISOString(),
@@ -696,10 +695,8 @@ test("uses a cached ID-only head for a tie only after a missing feed recovers", 
   expect(await saved(page)).toBe("b");
   phase = 2;
   await page.getByRole("button", { name: "再試行" }).click();
-  await expect(page.locator('[data-article="a"] .list-boundary')).toHaveText(
-    estimate,
-  );
-  await expect(page.getByText(estimate)).toBeInViewport();
+  await expectBoundary(page, "a");
+  await expect(page.getByText(label)).toBeInViewport();
   expect(requests).toBe(6);
 });
 
@@ -730,19 +727,14 @@ test("keeps the saved time beyond 24 hours even if the ID reappears on a later p
     });
   });
   await reopened.goto("/");
-  await expect(
-    reopened.locator('[data-article="A"] .list-boundary'),
-  ).toHaveText(estimate);
+  await expectBoundary(reopened, "A");
   await expectBottom(reopened);
   expect(requests).toBe(2);
   items.push(timed("b", -100));
   await reopened.goto("/?revisit");
   await expect(reopened.locator(".refresh-indicator")).toBeHidden();
-  await expect(
-    reopened.locator('[data-article="A"] .list-boundary'),
-  ).toHaveText(estimate);
+  await expectBoundary(reopened, "A");
   await expectBottom(reopened);
-  await expect(reopened.getByText(label)).toHaveCount(0);
   expect(requests).toBe(4);
 });
 
@@ -777,19 +769,15 @@ test("a daily reissue with the same URL cannot move yesterday's boundary", async
   expect(await savedTime()).toBe(timed("wiretap").publishedAt);
   partial = false;
   await page.getByRole("button", { name: "再試行" }).click();
-  const old = page.locator('[data-article="old"] .list-boundary');
-  await expect(old).toHaveText(estimate);
+  await expectBoundary(page, "old");
   expect(await savedTime()).toBe(items[0].publishedAt);
   await page.goto("/?revisit");
   await expect(page.locator(".refresh-indicator")).toBeHidden();
-  await expect(old).toHaveText(estimate);
+  await expectBoundary(page, "old");
   await page.reload();
   await expectBoundary(page, "wiretap");
   items[0] = timed("wiretap", 172800);
   await page.reload();
-  await expect(page.locator('[data-article="new"] .list-boundary')).toHaveText(
-    estimate,
-  );
-  await expect(page.locator(".list-boundary")).toHaveCount(1);
+  await expectBoundary(page, "new");
   expect(requests).toBe(12);
 });
