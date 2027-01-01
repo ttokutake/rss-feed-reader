@@ -344,7 +344,6 @@ const isComplete = (news: News) =>
 // 初回の読み込みは先頭ページを含めて3ページまでに制限する。
 const initialPages = 3;
 type Alignment = {
-  preview: { current: { row: HTMLElement; bottom: number } | undefined };
   remaining: number;
   stop: () => void;
 };
@@ -353,9 +352,6 @@ function useInitialAlignment() {
   // 破棄されたタブがバックグラウンドで再読み込みされると、表示領域のサイズがゼロのことがある。
   const [ready, setReady] = useState(() => window.innerHeight > 0);
   const [active, setActive] = useState(true);
-  const preview = useRef<{ row: HTMLElement; bottom: number } | undefined>(
-    undefined,
-  );
   const stop = useCallback(() => setActive(false), []);
   useLayoutEffect(() => {
     if (!active) return;
@@ -373,15 +369,8 @@ function useInitialAlignment() {
     window.addEventListener(
       "scroll",
       () => {
-        // 操作部の読み込み中も、ブラウザのスクロールアンカリングでプレビューの位置が保たれることがある。
-        const saved = preview.current;
-        // プレビューの差し替えに伴うスクロールイベントが、2ページ目や3ページ目の描画中に届くことがある。
-        if (saved && !saved.row.isConnected) return;
-        if (
-          !saved ||
-          Math.abs(saved.row.getBoundingClientRect().bottom - saved.bottom) > 1
-        )
-          stop();
+        // 先頭のまま一覧が差し替わるときのスクロール通知では整列を止めない。
+        if (window.scrollY > 0) stop();
       },
       options,
     );
@@ -405,9 +394,7 @@ function useInitialAlignment() {
     );
     return () => controller.abort();
   }, [active, ready, stop]);
-  return active && ready
-    ? { preview, remaining: initialPages, stop }
-    : undefined;
+  return active && ready ? { remaining: initialPages, stop } : undefined;
 }
 
 function NextNewsPage({
@@ -512,7 +499,7 @@ function NewsView({
   useLayoutEffect(() => {
     if (news.value && save) save(news.value);
   }, [news.value, save]);
-  const boundary =
+  const marker =
     after || !previous
       ? previous
       : news.value?.boundaryHidden
@@ -520,42 +507,25 @@ function NewsView({
         : (news.value?.approximate ??
           news.value?.boundary ??
           (items?.[0]?.id === previous ? null : previous));
+  // 起動時のキャッシュには前の画面の境界が残っている。確定までは場所だけ確保する。
+  const pending =
+    !after && !retained && news.status === "updating" && !news.retrying;
+  const boundary = pending && listReload ? previous : marker;
   const found = boundary && items?.some((item) => item.id === boundary);
   const card = useRef<HTMLLIElement>(null);
   const stop = alignment?.stop;
-  const preview = alignment?.preview;
-  useLayoutEffect(() => {
-    if (
-      preview &&
-      !after &&
-      news.status === "updating" &&
-      found &&
-      card.current
-    ) {
-      card.current.scrollIntoView({ block: "end", behavior: "instant" });
-      preview.current = {
-        row: card.current,
-        bottom: card.current.getBoundingClientRect().bottom,
-      };
-    }
-  }, [preview, after, news.status, found]);
   const canContinue = Boolean(next && alignment && alignment.remaining > 1);
   useLayoutEffect(() => {
     if (!stop || news.status === "loading" || news.status === "updating")
       return;
     if (save) return;
-    if (!head || !boundary) {
-      stop();
-      return;
-    }
     if (found && card.current) {
       card.current.scrollIntoView({ block: "end", behavior: "instant" });
       stop();
-    } else if (!canContinue) {
-      if (preview?.current) window.scrollTo(0, 0);
+    } else if (!head || !boundary || !canContinue) {
       stop();
     }
-  }, [stop, news.status, head, save, boundary, canContinue, found, preview]);
+  }, [stop, news.status, head, save, boundary, canContinue, found]);
 
   return (
     <>
@@ -577,7 +547,12 @@ function NewsView({
             data-article={item.id}
           >
             {item.id === boundary && (
-              <div className="list-boundary">前回ここまで</div>
+              <div
+                className="list-boundary"
+                style={pending ? { visibility: "hidden" } : undefined}
+              >
+                前回ここまで
+              </div>
             )}
             <button type="button" onClick={() => open(item)}>
               <HeadlineThumbnail
@@ -603,7 +578,7 @@ function NewsView({
               ? { ...alignment, remaining: alignment.remaining - 1 }
               : undefined
           }
-          previous={found ? null : boundary}
+          previous={pending || found ? null : boundary}
           snapshotId={news.value?.snapshotId}
           after={next}
           open={open}
