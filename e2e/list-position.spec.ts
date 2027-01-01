@@ -21,6 +21,7 @@ function headline(id: string) {
 const saved = (page: Page) =>
   page.evaluate((k) => localStorage.getItem(k), key);
 async function expectBoundary(page: Page, id: string) {
+  await expect(page.locator(".list-boundary")).toBeVisible();
   await expect(page.locator(".list-boundary")).toHaveText([label]);
   await expect(
     page.locator(
@@ -450,7 +451,7 @@ test("retrying an uncached continuation refreshes the entire list", async ({
   expect(requests).toBe(8);
 });
 
-test("keeps a visible boundary through tab suspension, expired reload and failure", async ({
+test("restores the saved boundary if the expired list fails to refresh after suspension", async ({
   page,
 }) => {
   const ids = [
@@ -484,8 +485,8 @@ test("keeps a visible boundary through tab suspension, expired reload and failur
   expect(requests).toBe(2);
   await page.reload();
   await expect(page.locator(".refresh-indicator")).toBeVisible();
-  await expectBoundary(page, "A");
-  await expectBottom(page);
+  await expect(page.getByText(label)).toBeHidden();
+  expect(await page.evaluate(() => scrollY)).toBe(0);
   resume();
   await expect(page.getByText("前回の記事を表示しています")).toBeVisible();
   await expectBoundary(page, "A");
@@ -536,14 +537,14 @@ test("reopens a closed tab with the last complete list and respects manual scrol
   });
   await reopened.goto("/");
   await expect(reopened.locator(".refresh-indicator")).toBeVisible();
-  await expectBoundary(reopened, "A");
-  await expectBottom(reopened);
+  await expect(reopened.getByText(label)).toBeHidden();
+  expect(await reopened.evaluate(() => scrollY)).toBe(0);
   const top = () =>
     reopened
       .locator('[data-article="7"]')
       .evaluate((el) => el.getBoundingClientRect().top);
-  await reopened.mouse.wheel(0, -280);
-  await expect.poll(top).toBeGreaterThan(100);
+  await reopened.mouse.wheel(0, 420);
+  await expect(reopened.locator('[data-article="7"]')).toBeInViewport();
   const before = await top();
   resume();
   await expect.poll(() => saved(reopened)).toBe("new");
@@ -574,12 +575,36 @@ test("a reload advances to the unchanged head only after all feeds succeed", asy
   await expect(page.getByText("取得できなかった配信元")).toBeVisible();
   await expectBoundary(page, "A");
   partial = false;
-  for (let i = 0; i < 2; i++) {
-    await page.reload();
-    await expect(page.locator(".refresh-indicator")).toBeHidden();
-    await expectBoundary(page, "0");
-    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
-  }
+  // キャッシュ上の境界は13件目。更新中にそこへ移動してから先頭に戻ってはいけない。
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/feed", async (route) => {
+    await pending;
+    await route.fallback();
+  });
+  const first = page.locator("li button").first();
+  const offset = () =>
+    first.evaluate(
+      (button) =>
+        button.getBoundingClientRect().top -
+        (button.closest("li")?.getBoundingClientRect().top ?? 0),
+    );
+  await page.reload();
+  await expect(first).toHaveText("見出し 0");
+  await expect(page.locator(".refresh-indicator")).toBeVisible();
+  await expect(page.getByText(label)).toBeHidden();
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  const before = await offset();
+  release();
+  await expectBoundary(page, "0");
+  expect(await offset()).toBe(before);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await page.reload();
+  await expect(page.locator(".refresh-indicator")).toBeHidden();
+  await expectBoundary(page, "0");
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
   expect(requests).toBe(8);
 });
 
@@ -627,7 +652,8 @@ test("keeps the boundary on a discarded tab restore, then aligns a new one on pa
   await expect(tab.locator(".refresh-indicator")).toBeInViewport();
   await expect(page.getByText("記事を更新中…")).toHaveRole("status");
   expect(await firstTop()).toBe(before);
-  await expectBottom(page);
+  await expect(page.getByText(label)).toBeHidden();
+  expect(await page.evaluate(() => scrollY)).toBe(0);
   release();
   await expect(page.locator(".refresh-indicator")).toBeHidden();
   await expectBoundary(page, "A");
