@@ -1,7 +1,7 @@
 import type { SaxesTagNS } from "saxes";
 import { webUrl } from "./web-url.ts";
 
-export type FeedImage = { url: string; thumbnail: boolean; width: number };
+export type FeedImage = { url: string; thumbnail: boolean };
 
 function imageUrl(value: string, base: string) {
   if (!value || /\s/.test(value)) return;
@@ -37,7 +37,7 @@ export function mediaImage(tag: SaxesTagNS, base: string) {
   const width = Number.parseInt(a.width?.value, 10);
   if (width < 32 || Number.parseInt(a.height?.value, 10) < 32) return;
   const url = imageUrl(raw, base);
-  if (url) return { url, thumbnail, width: width || 0 };
+  if (url) return { url, thumbnail };
 }
 
 // フィードの HTML から DOM を作らず、引用符で囲まれた画像の属性値だけを調べる。

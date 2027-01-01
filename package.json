@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "build": "vite build",
     "lint": "biome ci .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc",
     "check:files": "knip --files",
     "check": "pnpm lint && pnpm check:files && pnpm typecheck",
     "test": "vitest run src server",
