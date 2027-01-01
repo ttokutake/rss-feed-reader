@@ -193,7 +193,6 @@ export function FeedManager({
       <h2 ref={heading} tabIndex={-1}>
         購読中 <span>{feeds.length}</span>
       </h2>
-      {!feeds.length && <p>購読中のフィードはありません。</p>}
       <ul ref={list}>
         {sorted.map((feed) => (
           <li key={feed.url}>

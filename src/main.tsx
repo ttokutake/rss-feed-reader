@@ -312,11 +312,7 @@ function ArticleView({ item }: { item: Headline }) {
         />
       )}
       <Metadata item={item} />
-      {paragraphs.length > 0 && (
-        <p className="metadata">RSS配信分を表示しています。</p>
-      )}
       <ArticleImage key={item.thumbnailUrl} url={item.thumbnailUrl} />
-      {!paragraphs.length && <p>本文は配信元でご覧ください。</p>}
       {paragraphs.map((paragraph, index, paragraphs) => (
         <p
           key={
@@ -685,7 +681,6 @@ function App() {
         ) : feeds.length === 0 ? (
           <section className="empty">
             <h2>購読中のフィードはありません</h2>
-            <p>読みたいRSS・AtomのURLを追加すると、ここに記事が並びます。</p>
             <a href="#feeds">フィード管理を開く</a>
           </section>
         ) : (

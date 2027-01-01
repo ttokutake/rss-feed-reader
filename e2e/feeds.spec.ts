@@ -183,10 +183,9 @@ test("manages subscriptions separately, preserves the previous head, deduplicate
     )
     .toBe("feed:https://example.org/read");
   await page.locator(".headlines button").first().tap();
-  await expect(page.getByText("本文は配信元でご覧ください。")).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: "配信元で記事を読む" }),
-  ).toHaveAttribute("href", "https://example.org/read");
+  const original = page.getByRole("link", { name: "配信元で記事を読む" });
+  await expect(original).toBeVisible();
+  await expect(original).toHaveAttribute("href", "https://example.org/read");
   await page.goBack();
   await expect(page.locator(".headlines img")).toHaveCount(0);
   await expect(
@@ -893,7 +892,8 @@ test("keyboard confirmation identifies the feed, handles failed storage and rest
   await expect(page.locator(".feeds > h2")).toBeFocused();
   await expect(page.locator(".feeds li")).toHaveCount(0);
   await page.reload();
-  await expect(page.getByText("購読中のフィードはありません。")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "購読中 0" })).toBeVisible();
+  await expect(page.locator(".feeds li")).toHaveCount(0);
 });
 
 test("retries just the remaining URL and keeps the toast above the bottom tabs", async ({

@@ -239,11 +239,6 @@ footer {
 .empty h2 {
   font-size: 1.1rem;
 }
-.empty p {
-  color: var(--muted);
-  font-size: 0.925rem;
-  text-wrap: balance;
-}
 .news-retry {
   flex: none;
   border: 0;
