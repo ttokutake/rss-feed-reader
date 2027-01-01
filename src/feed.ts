@@ -252,7 +252,7 @@ export async function decodeFeed(
     result.items = parseFeed(
       xml,
       source,
-      (item, content, _author, _image, description) => {
+      (item, content, description) => {
         item.summary = articleText(content, description);
       },
       () => {

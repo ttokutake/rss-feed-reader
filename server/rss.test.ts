@@ -61,16 +61,15 @@ test.each(["共同通信", "Kyodo News"])(
       <${tag}>${credit}</${tag}></item>`,
     );
     const xml = `<rss xmlns:dc="http://purl.org/dc/elements/1.1/"><channel>${entries.join("")}</channel></rss>`;
-    const authors: (string | undefined)[] = [];
-    const items = parseFeed(xml, source, (_, _body, author) =>
-      authors.push(author),
-    );
+    const items = parseFeed(xml, source, (item, content) => {
+      item.summary = content;
+    });
     expect(items.map((item) => item.publisher)).toEqual([
       credit,
       source.publisher,
       source.publisher,
     ]);
-    expect(authors).toEqual([undefined, credit, credit]);
+    expect(items.map((item) => item.summary)).toEqual(["Body", "Body", "Body"]);
   },
 );
 

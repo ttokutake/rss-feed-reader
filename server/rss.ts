@@ -1,9 +1,5 @@
 import { SaxesParser } from "saxes";
-import {
-  embeddedImage,
-  type FeedImage,
-  mediaImage,
-} from "../src/feed-image.ts";
+import { embeddedImage, mediaImage } from "../src/feed-image.ts";
 import type { Headline, League } from "../src/news";
 
 export type Source = {
@@ -29,13 +25,7 @@ export function allowsArticle(source: Source, url: URL) {
 export function parseFeed(
   xml: string,
   source: Source,
-  onArticle?: (
-    item: Headline,
-    content: string,
-    author?: string,
-    mainImageUrl?: string,
-    description?: string,
-  ) => void,
+  onArticle?: (item: Headline, content: string, description?: string) => void,
   onFiltered?: () => void,
 ): Headline[] {
   const parser = new SaxesParser({ xmlns: true });
@@ -44,7 +34,6 @@ export function parseFeed(
   const categories = new Set<string>();
   let thumbnailUrl: string | undefined;
   let enclosureUrl: string | undefined;
-  let mainImage: FeedImage | undefined;
   let fields: Record<string, string> | undefined;
 
   function addText(text: string) {
@@ -65,17 +54,12 @@ export function parseFeed(
       categories.clear();
       thumbnailUrl = undefined;
       enclosureUrl = undefined;
-      mainImage = undefined;
     }
     if (!fields) return;
     const candidate = mediaImage(tag, source.feedUrl);
     if (!candidate) return;
     if (candidate.thumbnail) thumbnailUrl ??= candidate.url;
-    else {
-      enclosureUrl ??= candidate.url;
-      if (!mainImage || candidate.width > mainImage.width)
-        mainImage = candidate;
-    }
+    else enclosureUrl ??= candidate.url;
   });
   parser.on("text", addText);
   parser.on("cdata", addText);
@@ -122,14 +106,7 @@ export function parseFeed(
       thumbnailUrl: thumbnailUrl ?? enclosureUrl ?? fallbackImage,
     };
     items.push(item);
-    if (content)
-      onArticle?.(
-        item,
-        content,
-        credits.creator?.trim() || credits.author?.trim(),
-        mainImage?.url ?? item.thumbnailUrl,
-        credits.description,
-      );
+    if (content) onArticle?.(item, content, credits.description);
   });
   parser.write(xml).close();
   return items;

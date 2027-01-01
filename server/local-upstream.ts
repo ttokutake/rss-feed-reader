@@ -25,7 +25,7 @@ for (const [address, prefix] of [
   blockedAddresses.addSubnet(address, prefix);
 }
 
-export function isBlockedIPv4(address: string) {
+function isBlockedIPv4(address: string) {
   return blockedAddresses.check(address);
 }
 
