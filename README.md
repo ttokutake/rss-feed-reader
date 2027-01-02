@@ -15,6 +15,8 @@ pnpm dev
 
 変更前に `pnpm check`（整形・lint、未使用ファイルの検出、型チェック）、`pnpm test`（単体・結合テスト）を実行できます。他の検査、Chromiumでの確認、CIの内訳は[設計](docs/design.md#検証と運用)を参照してください。
 
+`pnpm check:files` はGitの追跡対象を調べます。新しいファイルは `git add` してから確認してください。
+
 利用者から見た動作は [仕様](docs/spec.md)、配信元・キャッシュ・テストとデプロイの詳細は [設計](docs/design.md) を参照してください。
 
 ## 本番配信
