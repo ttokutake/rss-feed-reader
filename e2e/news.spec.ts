@@ -76,6 +76,11 @@ test("opens in-app articles without further upstream requests at mobile width", 
     .toBeGreaterThan(0);
   expect((await thumbnail.boundingBox())?.width).toBeLessThanOrEqual(96);
   await expect(page.getByRole("navigation", { name: "リーグ" })).toHaveCount(0);
+  // 改名前の詳細が履歴に残っていても、戻る操作では一覧を表示する。
+  await page.evaluate(
+    (item) => history.replaceState({ basketballArticle: item }, ""),
+    fixtures[1],
+  );
   await nba.click();
   await expect(page.getByRole("button", { name: "一覧に戻る" })).toHaveCount(0);
   const image = page.locator("article img");
@@ -90,6 +95,7 @@ test("opens in-app articles without further upstream requests at mobile width", 
     page.getByRole("link", { name: "配信元で記事を読む" }),
   ).toHaveAttribute("href", "https://example.com/nba");
   await page.goBack();
+  await expect(nba).toBeVisible();
   await nba.click();
   await expect(page.getByText("チームは残り時間を守り切った。")).toBeVisible();
   expect(articleRequests).toBe(0);

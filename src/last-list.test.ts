@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { newsSnapshot } from "../server/news-page";
 import { lastList, saveLastList } from "./last-list";
 import { listBoundary, readHead, saveHead } from "./list-boundary";
-import { saveSubscriptions } from "./subscriptions";
+import { saveSubscriptions, storageKey, subscriptions } from "./subscriptions";
 
 const article = {
   id: "a",
@@ -30,6 +30,59 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+const oldKey = "basketball-news:subscriptions:v1";
+const feeds = [{ url: "https://example.com/feed", title: "ニュース" }];
+const openReader = () => subscriptions({ migrate: true });
+
+test("旧購読のコピーは一度だけで、保存済みの一覧と境界を消さない", () => {
+  storage.set(oldKey, JSON.stringify(feeds));
+  saveHead("first", page);
+  saveLastList("first", page);
+  const before = new Map(storage);
+  const write = vi.spyOn(localStorage, "setItem");
+  expect(openReader()).toEqual(feeds);
+  expect(openReader()).toEqual(feeds);
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(storage).toEqual(before.set(storageKey, JSON.stringify(feeds)));
+});
+
+test("空や破損を含め、現行キーがあれば上書きしない", () => {
+  storage.set(oldKey, JSON.stringify(feeds));
+  const current = [{ ...feeds[0], title: "変更済み" }];
+  for (const [raw, expected] of [
+    ["[]", []],
+    ["{", []],
+    [JSON.stringify(current), current],
+  ] as const) {
+    storage.set(storageKey, raw);
+    expect(openReader()).toEqual(expected);
+    expect(storage.get(storageKey)).toBe(raw);
+  }
+});
+
+test("不正な旧購読はコピーせず、空の旧購読は引き継ぐ", () => {
+  for (const raw of ["{", JSON.stringify([...feeds, ...feeds])]) {
+    storage.set(oldKey, raw);
+    expect(openReader()).toEqual([]);
+    expect(storage.has(storageKey)).toBe(false);
+  }
+  storage.set(oldKey, "[]");
+  expect(openReader()).toEqual([]);
+  expect(storage.get(storageKey)).toBe("[]");
+});
+
+test("コピーできなくても旧購読を返し、境界保存時の照合では再試行しない", () => {
+  storage.set(oldKey, JSON.stringify(feeds));
+  const write = vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+    throw new Error("quota");
+  });
+  expect(openReader()).toEqual(feeds);
+  expect(subscriptions()).toEqual(feeds);
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(storage.has(storageKey)).toBe(false);
+  expect(storage.get(oldKey)).toBe(JSON.stringify(feeds));
 });
 
 test("keeps one last list for up to a day, only for the same subscriptions", () => {

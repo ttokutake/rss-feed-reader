@@ -15,12 +15,12 @@ export type Subscription = { url: string; title: string };
 export const storageKey = "rss-feed-reader:subscriptions:v1";
 export const maxFeeds = 20;
 
-export function subscriptions(): Subscription[] {
+export function subscriptions({ migrate = false } = {}): Subscription[] {
   try {
     // 保存済みの配列が空でも、改名前の購読情報より優先する。
+    const current = localStorage.getItem(storageKey);
     const raw =
-      localStorage.getItem(storageKey) ??
-      localStorage.getItem("basketball-news:subscriptions:v1");
+      current ?? localStorage.getItem("basketball-news:subscriptions:v1");
     if (raw === null) return [];
     const data: unknown = JSON.parse(raw);
     if (
@@ -33,8 +33,18 @@ export function subscriptions(): Subscription[] {
           feedUrl(f.url) === f.url,
       ) &&
       new Set(data.map((f) => f.url)).size === data.length
-    )
+    ) {
+      if (migrate && current === null) {
+        // 購読の編集とは違い、一覧や境界を消さずに検証済みの配列だけをコピーする。
+        try {
+          if (localStorage.getItem(storageKey) === null)
+            localStorage.setItem(storageKey, raw);
+        } catch {
+          // 保存できない場合も旧キーの購読を表示する。
+        }
+      }
       return data;
+    }
   } catch {
     // 保存データがない場合や読み取れない場合は、購読先を推測しない。
   }

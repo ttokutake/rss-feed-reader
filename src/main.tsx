@@ -598,12 +598,12 @@ function NewsView({
 }
 
 function historyArticle(): Headline | undefined {
-  return history.state?.rssFeedArticle ?? history.state?.basketballArticle;
+  return history.state?.rssFeedArticle;
 }
 
-function App() {
+function App({ initialFeeds }: { initialFeeds: Subscription[] }) {
   const alignment = useInitialAlignment();
-  const [feeds, setFeeds] = useState(subscriptions);
+  const [feeds, setFeeds] = useState(initialFeeds);
   const [failed, setFailed] = useState<string[]>([]);
   const [manage, setManage] = useState(() => location.hash === "#feeds");
   const reader = useMemo(() => createReader(feeds), [feeds]);
@@ -720,6 +720,6 @@ const root = document.getElementById("root");
 if (root)
   createRoot(root).render(
     <TranslationProvider>
-      <App />
+      <App initialFeeds={subscriptions({ migrate: true })} />
     </TranslationProvider>,
   );
