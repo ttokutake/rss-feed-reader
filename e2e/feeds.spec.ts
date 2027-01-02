@@ -94,7 +94,7 @@ test("starts empty, then loads only manually registered server feeds", async ({
     );
 });
 
-test("keeps old subscriptions until edited and respects an empty new list", async ({
+test("閲覧だけで旧購読を引き継ぎ、全件削除後は復活させない", async ({
   page,
 }) => {
   const legacyKey = "basketball-news:subscriptions:v1";
@@ -106,6 +106,9 @@ test("keeps old subscriptions until edited and respects an empty new list", asyn
   await page.goto("/#feeds");
   await expect(page).toHaveTitle("RSS Feed Reader");
   await expect(page.locator(".feeds li")).toContainText("Tech Weekly");
+  expect(
+    await page.evaluate((key) => localStorage.getItem(key), storageKey),
+  ).toBe(previous);
   await page.getByRole("button", { name: "Tech Weekly を削除" }).tap();
   await page.getByText("削除する").tap();
   expect(
@@ -614,7 +617,7 @@ for (const prefix of ["basketball-news", "rss-feed-reader"]) {
     if (prefix === "basketball-news")
       expect(
         await page.evaluate((key) => localStorage.getItem(key), storageKey),
-      ).toBeNull();
+      ).toBe(JSON.stringify(feeds));
     expect(requests).toBe(1);
   });
 }

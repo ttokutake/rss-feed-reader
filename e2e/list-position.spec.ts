@@ -39,9 +39,6 @@ function timeline(ids: string[]) {
 test("remembers the list head across scrolling and article navigation, then advances on reload", async ({
   page,
 }) => {
-  await page.addInitScript(() =>
-    localStorage.setItem("rss-feed-reader:list-position", "14"),
-  );
   const ids = ["A", ...Array.from({ length: 18 }, (_, i) => String(i))];
   await page.route("**/api/feed", (route) =>
     route.fulfill({ json: timeline(ids) }),
