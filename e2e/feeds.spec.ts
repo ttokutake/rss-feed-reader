@@ -328,8 +328,14 @@ test("never relays an invalid document or saves a pending subscription after lea
   });
   await input.fill(rss);
   const started = page.waitForRequest(rss);
-  await page.getByRole("button", { name: "登録", exact: true }).tap();
+  const submit = page.locator('button[type="submit"]');
+  const before = await submit.boundingBox();
+  await submit.tap();
   await started;
+  await expect(submit).toHaveAccessibleName("登録処理中…");
+  await expect(submit).toBeDisabled();
+  await expect(submit.locator(".spinner")).toBeVisible();
+  expect(await submit.boundingBox()).toEqual(before);
   await page.getByRole("link", { name: "記事一覧" }).tap();
   await expect(input).toHaveCount(0);
   const finished = page.waitForResponse(rss);
@@ -674,11 +680,16 @@ test("uses one retry through partial, total and recovered refreshes", async ({
     url: "https://example.org/1",
   };
   let phase = "empty";
+  let release!: () => void;
+  const initial = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   let resume!: () => void;
   const pending = new Promise<void>((resolve) => {
     resume = resolve;
   });
   await page.route("**/api/feed", async (route) => {
+    if (phase === "empty") await initial;
     if (phase === "offline") await pending;
     if (
       phase === "offline" ||
@@ -691,7 +702,13 @@ test("uses one retry through partial, total and recovered refreshes", async ({
   await page.goto("/");
   const retry = page.getByRole("button", { name: "再試行" });
   const article = page.getByText(story.title);
+  const loading = page.getByRole("status").filter({ hasText: "読み込み中…" });
+  await expect(
+    loading.locator('.spinner[aria-hidden="true"]'),
+  ).toBeInViewport();
+  release();
   await expect(retry).toBeInViewport();
+  await expect(loading).toHaveCount(0);
   await expect(page.getByText("表示できる記事はありません。")).toHaveCount(0);
   phase = "partial";
   await retry.click();
@@ -706,6 +723,9 @@ test("uses one retry through partial, total and recovered refreshes", async ({
   await page.keyboard.press("Enter");
   await expect(retry).toBeDisabled();
   await expect(retry).toBeFocused();
+  await expect(page.locator(".news-notice .spinner")).toBeVisible();
+  await expect(page.getByText("更新中…", { exact: true })).toBeAttached();
+  await expect(page.locator(".refresh-indicator")).toBeHidden();
   expect((await article.boundingBox())?.y).toBe(top);
   resume();
   await expect(page.getByText("前回の記事を表示しています")).toBeVisible();

@@ -1,5 +1,6 @@
 import {
   createContext,
+  type ReactNode,
   useCallback,
   useContext,
   useEffect,
@@ -174,7 +175,14 @@ function RequestStatus({
     );
 
   const notice = retrying || status === "error" || Boolean(failed?.length);
-  let message = status === "loading" ? "読み込み中…" : "更新中…";
+  let message: ReactNode = (
+    <>
+      <span className="spinner" aria-hidden="true" />
+      <span className="visually-hidden">
+        {status === "loading" ? "読み込み中…" : "更新中…"}
+      </span>
+    </>
+  );
   let detail = "";
   if (failed?.length) {
     message = "取得できなかった配信元";
@@ -201,7 +209,11 @@ function RequestStatus({
       }
     >
       <div role="status" aria-atomic="true">
-        {notice ? <strong>{message}</strong> : <p>{message}</p>}
+        {notice ? (
+          <strong>{message}</strong>
+        ) : (
+          <p className="news-loading">{message}</p>
+        )}
         {detail && (
           <span className="news-detail" title={detail}>
             {detail}
@@ -650,7 +662,7 @@ function App() {
         <header className="reader-header">
           <nav aria-label="メイン">
             <a href="#news" aria-current={!manage ? "page" : undefined}>
-              <span className="refresh-indicator" aria-hidden="true" />
+              <span className="spinner refresh-indicator" aria-hidden="true" />
               記事一覧
             </a>
             <a href="#feeds" aria-current={manage ? "page" : undefined}>
