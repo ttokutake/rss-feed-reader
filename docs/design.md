@@ -38,7 +38,7 @@
 
 | 層   | コマンド                | 主な対象                                                           |
 | ---- | ----------------------- | ------------------------------------------------------------------ |
-| 単体 | `pnpm test:unit`        | RSS正規化、画像URL、記事の並び順とページ境界、セッションキャッシュ |
+| 単体 | `pnpm test:unit`        | RSS正規化、画像URL、記事の順序とページ境界、キャッシュ、配信前検査 |
 | 結合 | `pnpm test:integration` | フィード検証とWorkerのAPI                                          |
 | E2E  | `pnpm test:e2e`         | スマホ幅320pxでの記事表示、ページ送り、画像の遅延取得と代替表示    |
 
@@ -55,5 +55,7 @@ GitHub Actionsの `verify` は整形・lint、未使用ファイルの検出（`
 ## 本番配信
 
 [CI](../.github/workflows/ci.yml) の publish は、保護された main への push の初回実行に限り、verify と同じ SHA の CodeQL 成功を待って直列で配信します。E2E 成功後に同じ実行から受け取った `dist/`、Wrangler の dry-run で生成した `worker/worker.js`、`wrangler.jsonc` を使い、Worker を再バンドルしません。main の更新や Cloudflare 側での同一コミットのビルドを検出した場合は停止します。
+
+[配信前の検査](../infra/check-main.mjs) は対象コミットからこのファイルだけを取得して実行します。`codeql` は対象の実行が一意で成功したことを10秒間隔で最大60回確認します。`preflight` は検査スクリプトとは別に `site/` へ展開した配信物、Workers Builds の重複、main の先頭を順に確認します。GitHub の応答が不明な場合は配信を停止します。`pnpm test:unit` では外部通信なしでこの判定も検証します。
 
 配信結果が不明な場合は再送せず、Cloudflare の Deployments でバージョンのメッセージと main SHA を照合します。復旧時は main の更新を止め、配信終了後に [Rollback](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) で直前の正常版に戻します。登録画面と中継APIの応答、記事表示を確認します。
