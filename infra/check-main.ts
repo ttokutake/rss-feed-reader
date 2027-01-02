@@ -2,7 +2,18 @@ import { execFileSync } from "node:child_process";
 import { lstatSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 
-function api(path) {
+export type WorkflowRun = {
+  path: string;
+  name: string;
+  head_sha: string;
+  head_branch: string;
+  event: string;
+  run_attempt: number;
+  status: string;
+  conclusion: string | null;
+};
+
+function api<T>(path: string): T {
   try {
     return JSON.parse(
       execFileSync("gh", ["api", path], {
@@ -16,10 +27,13 @@ function api(path) {
   }
 }
 
-async function waitForCodeQL(repo, sha) {
+async function waitForCodeQL(repo: string, sha: string) {
   const path = `${repo}/actions/runs?branch=main&event=dynamic&head_sha=${sha}`;
   for (let attempt = 1; attempt <= 60; attempt++) {
-    const { total_count, workflow_runs } = api(path);
+    const { total_count, workflow_runs } = api<{
+      total_count: number;
+      workflow_runs: WorkflowRun[];
+    }>(path);
     if (!Array.isArray(workflow_runs) || workflow_runs.length !== total_count)
       throw new Error("実行一覧が不完全です");
     const matches = workflow_runs.filter(
@@ -46,8 +60,8 @@ async function waitForCodeQL(repo, sha) {
   throw new Error("CodeQL の待機時間を超えました");
 }
 
-export async function checkDeploy(phase, env) {
-  const sha = env.GITHUB_SHA;
+export async function checkDeploy(phase: string, env: NodeJS.ProcessEnv) {
+  const sha = env.GITHUB_SHA ?? "";
   const repo = "ttokutake/rss-feed-reader";
   if (
     env.GITHUB_REPOSITORY !== repo ||
@@ -78,11 +92,12 @@ export async function checkDeploy(phase, env) {
   // 検査中の main 更新も検出できるよう、先頭コミットの確認を最後に行う。
   const commits = `repos/${repo}/commits`;
   if (
-    api(`${commits}/${sha}/check-runs?app_id=85455&filter=all`).total_count !==
-    0
+    api<{ total_count: number }>(
+      `${commits}/${sha}/check-runs?app_id=85455&filter=all`,
+    ).total_count !== 0
   )
     throw new Error("Workers Builds との重複を否定できません");
-  if (api(`${commits}/main`).sha !== sha)
+  if (api<{ sha: string }>(`${commits}/main`).sha !== sha)
     throw new Error("main の先頭が変わりました");
 }
 

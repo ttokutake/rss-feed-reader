@@ -127,7 +127,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          sparse-checkout: /infra/check-main.mjs
+          sparse-checkout: /infra/check-main.ts
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -136,7 +136,7 @@ jobs:
       - name: 同じコミットの CodeQL 成功を確認
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node infra/check-main.mjs codeql
+        run: node infra/check-main.ts codeql
       - name: Prepare Wrangler without deployment credentials
         run: npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --min-release-age=3 --no-audit --no-fund "wrangler@$WRANGLER_VERSION"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -146,7 +146,7 @@ jobs:
       - name: 再実行・Workers Builds の重複・main の更新を拒否
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node infra/check-main.mjs preflight
+        run: node infra/check-main.ts preflight
       - name: Deploy the verified site
         working-directory: site
         env:
