@@ -12,9 +12,9 @@
     "typecheck": "tsc",
     "check:files": "unused-check --files",
     "check": "pnpm lint && pnpm check:files && pnpm typecheck",
-    "test": "vitest run src server infra/check-main.test.mjs",
-    "test:coverage": "vitest run src server infra/check-main.test.mjs --coverage",
-    "test:unit": "vitest run src server infra/check-main.test.mjs --exclude \"**/*.integration.test.ts\"",
+    "test": "vitest run src server infra/check-main.test.ts",
+    "test:coverage": "vitest run src server infra/check-main.test.ts --coverage",
+    "test:unit": "vitest run src server infra/check-main.test.ts --exclude \"**/*.integration.test.ts\"",
     "test:integration": "vitest run .integration.test.ts",
     "test:e2e": "playwright test"
   },
