@@ -182,8 +182,13 @@ export function FeedManager({
           }}
         />
         <div>
-          <button type="submit" aria-disabled={busy || !value.trim()}>
-            {busy ? "処理中…" : "登録"}
+          <button
+            type="submit"
+            aria-disabled={busy || !value.trim()}
+            aria-busy={busy}
+            aria-label={busy ? "登録処理中…" : undefined}
+          >
+            {busy ? <span className="spinner" aria-hidden="true" /> : "登録"}
           </button>
           <div id="feed-errors" role="status" aria-atomic="true">
             {error}
